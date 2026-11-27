@@ -1,0 +1,6 @@
+interface:
+  display_name: "BPM XML 导出"
+  short_description: "导出 BPM 对象 XML，为表单和页面生成同目录的 HTML 开发文件"
+  default_prompt: "使用 $bpm-export-xml 导出指定 BPM 对象的 XML，并为表单或页面生成 HTML 开发文件。"
+policy:
+  allow_implicit_invocation: false

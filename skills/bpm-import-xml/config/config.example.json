@@ -1,0 +1,11 @@
+{
+  "base_url": "https://bpm.example.com/twbpm",
+  "rule": "R_S001_BImportXml",
+  "transport": "webservice",
+  "webservice_url": "",
+  "credentials_file": "credentials.json",
+  "cookie_file": "cookie.txt",
+  "verify_ssl": true,
+  "timeout": 60,
+  "max_mb": 64
+}
