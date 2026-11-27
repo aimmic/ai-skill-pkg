@@ -2,7 +2,7 @@
 
 ## 部署服务端规则
 
-从 `ai-skill-pkg` 仓库取用服务端源码 `skills/bpm-export-xml/assets/R_S001_BExportXml.java`。
+从 `ai-skill-pkg` 仓库取用服务端源码 `skills/bpm/bpm-export-xml/assets/R_S001_BExportXml.java`。
 
 在 BPM 设计器的 S001 应用中新建业务规则：
 

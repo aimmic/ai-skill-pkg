@@ -13,7 +13,7 @@ Skill 使用现有 `WF_RunRulePort`，不修改 `Action.java`、`web.xml` 或 We
 | Java 类 | `cn.linkey.rulelib.S001.R_S001_BImportXml` |
 | Roles | WebService 按平台配置检查角色。直接 HTTP 调用须显式设置有权修改设计的角色 |
 
-从 `ai-skill-pkg` 仓库取用服务端源码 `skills/bpm-import-xml/assets/R_S001_BImportXml.java`。在设计器中粘贴、保存并编译，或部署编译类并使用平台对应配置；随后按既有流程刷新规则配置缓存。只增加 Java 源文件或安装 Skill 不代表线上规则已经部署。
+从 `ai-skill-pkg` 仓库取用服务端源码 `skills/bpm/bpm-import-xml/assets/R_S001_BImportXml.java`。在设计器中粘贴、保存并编译，或部署编译类并使用平台对应配置；随后按既有流程刷新规则配置缓存。只增加 Java 源文件或安装 Skill 不代表线上规则已经部署。
 
 两种调用方式都要求非匿名身份。SOAP 由 `WF_RunRule` 认证接口凭据，并检查实际调用规则已配置的 `Roles`。`Roles` 留空时，平台不执行角色检查。直接 HTTP 调用由导入规则检查 `R_S001_BImportXml` 的 `Roles`，并要求用户属于其中至少一个角色。
 
