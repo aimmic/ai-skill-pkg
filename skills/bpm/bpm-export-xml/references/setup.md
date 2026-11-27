@@ -182,6 +182,29 @@ HTML 提供 UTF-8 声明和基本文档结构，正文保留原字段内容，�
 
 成功退出码为 0，标准输出为 JSON，包括 `transport`、`selection`、记录数和 `files`；表单、页面有两个文件，规则有一个文件，总记录数仍为 1。文件信息含绝对路径、字节数、SHA-256，自动目录模式还含应用和编号。顶层 `path` 和 `sha256` 对应 XML，`bytes` 为全部文件总字节数。失败退出码为 1（参数语法错误为 2），错误 JSON 写到标准错误，不输出响应正文。
 
+### 页面导出示例
+
+以 SparkPlatform 应用的页面 `P_SparkPlatform_aiProjectMainContent` 为例。在 BPM 项目中使用已安装的 Skill，导出和导入应配置为同一个 BPM 环境。
+
+| 工具 | 调用示例 |
+| --- | --- |
+| Codex | `$bpm-export-xml P_SparkPlatform_aiProjectMainContent` |
+| Cursor、Claude Code | `/bpm-export-xml P_SparkPlatform_aiProjectMainContent` |
+
+使用默认输出目录时，导出的 XML 和 HTML 位于项目下的同一目录。
+
+```text
+aicoding/SparkPlatform/page/P_SparkPlatform_aiProjectMainContent/
+  P_SparkPlatform_aiProjectMainContent.xml
+  P_SparkPlatform_aiProjectMainContent.html
+```
+
+从 BPM 项目根目录执行。将命令中的 Skill 目录替换为对应 Skill 的实际安装路径。Linux 上将 `python` 换成 `python3`。
+
+```sh
+python "<导出 Skill 目录>/scripts/export_xml.py" --target-num P_SparkPlatform_aiProjectMainContent
+```
+
 ## HTML 回写与同步
 
 开发完成后可显式使用独立的 [bpm-import-xml Skill](../../bpm-import-xml/SKILL.md)：表单正文回写 `FORMBODY`，页面正文回写 `PAGEBODY`，脚本回写 `JSHEADER`。导入 Skill 会预览差异、备份、检查版本并通过专用规则同步两个字段，其它设计配置保留服务器当前值；需先部署 `R_S001_BImportXml`。本导出 Skill 仍只导出，不执行回写或系统导入。

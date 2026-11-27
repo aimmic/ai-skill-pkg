@@ -57,6 +57,28 @@ Python 3.9+ 标准库，无第三方客户端依赖。配置优先级：
 
 预检、写入和可选回读均使用配置指定的地址和协议。重定向直接报错，写请求最多发送一次。超时或响应无效时先只读核对数据库状态。
 
+## 导入修改后的页面
+
+以 SparkPlatform 应用的页面 `P_SparkPlatform_aiProjectMainContent` 为例。在 BPM 项目中使用已安装的 Skill，导出和导入应配置为同一个 BPM 环境。
+
+编辑导出的 `.html`，保留 `BPM-EXPORT` 区块标记和同名的原始 `.xml`。导入时使用 `.xml` 作为版本比对基线。
+
+| 步骤 | Codex | Cursor、Claude Code |
+| --- | --- | --- |
+| 预览拟写入的变更 | `$bpm-import-xml 预览 P_SparkPlatform_aiProjectMainContent 的导入变更` | `/bpm-import-xml 预览 P_SparkPlatform_aiProjectMainContent 的导入变更` |
+| 核对预览后写入 BPM | `$bpm-import-xml 确认导入 P_SparkPlatform_aiProjectMainContent，写入 BPM` | `/bpm-import-xml 确认导入 P_SparkPlatform_aiProjectMainContent，写入 BPM` |
+| 直接导入（跳过预览，写入前仍会预检） | `$bpm-import-xml P_SparkPlatform_aiProjectMainContent` | `/bpm-import-xml P_SparkPlatform_aiProjectMainContent` |
+
+从 BPM 项目根目录执行。将命令中的 Skill 目录替换为对应 Skill 的实际安装路径。Linux 上将 `python` 换成 `python3`。按编号导入时，确保导入配置的输入目录与导出文件所在的输出根目录一致，默认都是项目的 `aicoding`。
+
+```sh
+# 修改导出的 HTML 后预览导入
+python "<导入 Skill 目录>/scripts/import_xml.py" --target-num P_SparkPlatform_aiProjectMainContent --dry-run
+
+# 核对预览后正式写入 BPM，或直接执行本命令跳过预览
+python "<导入 Skill 目录>/scripts/import_xml.py" --target-num P_SparkPlatform_aiProjectMainContent --apply
+```
+
 ## 服务契约
 
 SOAP 使用现有 `runRule(rulenum, params, userid, sysid, syspwd)`，`params` 为 JSON；HTTP 使用相同名称的表单字段。
