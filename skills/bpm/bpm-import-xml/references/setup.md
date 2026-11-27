@@ -140,7 +140,33 @@ python3 skills/bpm/install_bpm_skills.py --skill import --scope project --projec
 
 ### 无 Python 环境
 
-Windows 和 Linux 都可以手动复制 Skill 文件。实际执行 XML 导入时，仍需在运行脚本的环境中提供 Python 3.9+。
+可以用 PowerShell 脚本自动安装，也可以手动复制文件。实际执行 XML 导入时，仍需在运行脚本的环境中提供 Python 3.9+。
+
+#### 方式一：使用 PowerShell 安装脚本
+
+从 `ai-skill-pkg` 源码根目录运行。Windows 使用 Windows PowerShell 5.1 或 PowerShell 7，Linux 使用已安装的 PowerShell 7（`pwsh`）。每组第一条预览用户级安装，第二条预览项目级安装。选择其中一条，核对输出后去掉 `-DryRun` 再运行。项目级安装时，将 `-ProjectRoot` 换成实际项目根目录。
+
+**Windows**
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\skills\bpm\install_bpm_skills.ps1 -Skill import -Scope user -DryRun
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\skills\bpm\install_bpm_skills.ps1 -Skill import -ProjectRoot "D:\work\bpm-project" -DryRun
+```
+
+Windows 上的 PowerShell 7 可使用 `pwsh.exe`。`-ExecutionPolicy Bypass` 仅作用于本次启动的进程。
+
+**Linux**
+
+```bash
+pwsh -NoProfile -File ./skills/bpm/install_bpm_skills.ps1 -Skill import -Scope user -DryRun
+pwsh -NoProfile -File ./skills/bpm/install_bpm_skills.ps1 -Skill import -ProjectRoot "$HOME/work/bpm-project" -DryRun
+```
+
+- `-Skill all` 安装两个 Skill。只装到一种工具时，使用 `-Tool codex`、`-Tool cursor` 或 `-Tool claude`。
+- Codex 默认使用 `.agents/skills`，使用 `.codex/skills` 时加 `-CodexLayout codex`。用户级 `codex` 布局支持 `CODEX_HOME`，也可用 `-UserHome <目录>` 指定安装所用的用户主目录。
+- 项目级安装会自动补齐下文的 `.gitignore` 规则。更新时先获取新版本源码，再沿用原参数并加 `-Update`。更新会保留已配置的认证文件和目标中的额外文件。 如果修改过安装目录里的 `config/config.json`，更新前先备份，或把自定义配置放到独立的本机配置目录。
+
+#### 方式二：手动复制文件
 
 1. 按下表选择工具和安装范围。`~` 代表用户主目录，`<项目根目录>` 代表 BPM 项目根目录。Codex 选择实际使用的一种布局即可。
 

@@ -71,7 +71,52 @@ python3 skills/bpm/install_bpm_skills.py --scope project --project-root "$HOME/w
 
 ### 无 Python 环境
 
-Windows 和 Linux 都可以通过文件管理器或终端手动复制 Skill 文件。**手动安装无需 Python，实际执行 XML 导入和导出仍需要 Python 3.9+。**
+可以用 PowerShell 脚本自动安装，也可以手动复制 Skill 文件。**实际执行 XML 导入和导出时，仍需要 Python 3.9+。**
+
+#### 方式一：使用 PowerShell 安装脚本
+
+Windows 使用 Windows PowerShell 5.1 或 PowerShell 7，Linux 使用已安装的 PowerShell 7（`pwsh`）。从 `ai-skill-pkg` 源码根目录运行。示例默认安装两个 Skill 到 Codex、Cursor 和 Claude Code。
+
+先加 `-DryRun` 检查目标目录和变更清单。确认后，去掉 `-DryRun` 再执行一次完成安装。安装到项目时，将 `-ProjectRoot` 换成实际的 BPM 项目根目录。
+
+**Windows**
+
+```powershell
+# 安装到用户目录
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\skills\bpm\install_bpm_skills.ps1 -Scope user -DryRun
+
+# 安装到指定项目
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\skills\bpm\install_bpm_skills.ps1 -ProjectRoot "D:\work\bpm-project" -DryRun
+```
+
+使用 PowerShell 7 时，可将 `powershell.exe` 换成 `pwsh.exe`。`-ExecutionPolicy Bypass` 只作用于本次启动的 PowerShell 进程。
+
+**Linux**
+
+```bash
+# 安装到用户目录
+pwsh -NoProfile -File ./skills/bpm/install_bpm_skills.ps1 -Scope user -DryRun
+
+# 安装到指定项目
+pwsh -NoProfile -File ./skills/bpm/install_bpm_skills.ps1 -ProjectRoot "$HOME/work/bpm-project" -DryRun
+```
+
+| PowerShell 参数 | 说明 |
+| --- | --- |
+| `-Skill` | 可选 `all`、`export`、`import`，默认安装两个 Skill。 |
+| `-Tool` | 可选 `all`、`codex`、`cursor`、`claude`，默认安装到三种工具的目录。 |
+| `-Scope` | 可选 `project`、`user`，默认安装到项目目录。 |
+| `-ProjectRoot <目录>` | 项目级安装必填。 |
+| `-CodexLayout` | 默认 `agents`，使用 `.codex/skills` 时指定 `-CodexLayout codex`。用户级 `codex` 布局支持 `CODEX_HOME`。 |
+| `-UserHome <目录>` | 为用户级安装指定用户主目录。指定后，以此目录为准。 |
+| `-DryRun` | 仅预览文件和 `.gitignore` 的变更。 |
+| `-Update` | 允许覆盖内容不同的同名文件，保留已配置的认证文件和目标目录中的额外文件。 |
+
+项目级安装会补齐项目根目录的 `.gitignore` 规则。更新时先执行 `git pull` 或重新下载 ZIP，再沿用原参数并加 `-Update`。可以先同时加 `-DryRun` 预览。 如果修改过安装目录里的 `config/config.json`，更新前先备份，或把自定义配置放到独立的本机配置目录。
+
+#### 方式二：手动复制文件
+
+Windows 和 Linux 都可以通过文件管理器或终端操作。
 
 1. 按下表选择目标工具和安装范围。`~` 代表当前用户主目录，`<项目根目录>` 代表 BPM 项目根目录。Codex 选择实际使用的一种布局即可。
 
