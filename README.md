@@ -77,16 +77,18 @@ python3 skills/bpm/install_bpm_skills.py --scope project --project-root "$HOME/w
 
 Windows 使用 Windows PowerShell 5.1 或 PowerShell 7，Linux 使用已安装的 PowerShell 7（`pwsh`）。从 `ai-skill-pkg` 源码根目录运行。示例默认安装两个 Skill 到 Codex、Cursor 和 Claude Code。
 
-先加 `-DryRun` 检查目标目录和变更清单。确认后，去掉 `-DryRun` 再执行一次完成安装。安装到项目时，将 `-ProjectRoot` 换成实际的 BPM 项目根目录。
+每组第一条命令预览目标目录和变更清单，第二条命令正式安装。核对预览结果后，再运行对应的安装命令。安装到项目时，将 `-ProjectRoot` 换成实际的 BPM 项目根目录。
 
 **Windows**
 
 ```powershell
 # 安装到用户目录
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\skills\bpm\install_bpm_skills.ps1 -Scope user -DryRun
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\skills\bpm\install_bpm_skills.ps1 -Scope user
 
 # 安装到指定项目
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\skills\bpm\install_bpm_skills.ps1 -ProjectRoot "D:\work\bpm-project" -DryRun
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\skills\bpm\install_bpm_skills.ps1 -ProjectRoot "D:\work\bpm-project"
 ```
 
 使用 PowerShell 7 时，可将 `powershell.exe` 换成 `pwsh.exe`。`-ExecutionPolicy Bypass` 只作用于本次启动的 PowerShell 进程。
@@ -96,9 +98,11 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\skills\bpm\install_bpm
 ```bash
 # 安装到用户目录
 pwsh -NoProfile -File ./skills/bpm/install_bpm_skills.ps1 -Scope user -DryRun
+pwsh -NoProfile -File ./skills/bpm/install_bpm_skills.ps1 -Scope user
 
 # 安装到指定项目
 pwsh -NoProfile -File ./skills/bpm/install_bpm_skills.ps1 -ProjectRoot "$HOME/work/bpm-project" -DryRun
+pwsh -NoProfile -File ./skills/bpm/install_bpm_skills.ps1 -ProjectRoot "$HOME/work/bpm-project"
 ```
 
 | PowerShell 参数 | 说明 |
