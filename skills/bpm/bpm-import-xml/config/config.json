@@ -1,5 +1,5 @@
 {
-  "base_url": "",
+  "base_url": "https://testgd.unicomgd.com/twbpm",
   "rule": "R_S001_BImportXml",
   "transport": "webservice",
   "webservice_url": "",
