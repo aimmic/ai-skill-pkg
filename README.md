@@ -14,8 +14,8 @@
 ```sh
 git clone https://github.com/aimmic/ai-skill-pkg.git
 cd ai-skill-pkg
-python scripts/install_bpm_skills.py --skill all --scope user --codex-layout codex --dry-run
-python scripts/install_bpm_skills.py --skill all --scope user --codex-layout codex
+python skills/bpm/install_bpm_skills.py --skill all --scope user --codex-layout codex --dry-run
+python skills/bpm/install_bpm_skills.py --skill all --scope user --codex-layout codex
 ```
 
 `--skill export` 或 `--skill import` 可只安装其中一个。`--tool codex`、`--tool cursor` 或 `--tool claude` 可指定工具。Codex 使用 `.agents/skills` 布局时，省略 `--codex-layout codex` 或改为 `--codex-layout agents`。
@@ -23,11 +23,13 @@ python scripts/install_bpm_skills.py --skill all --scope user --codex-layout cod
 装到指定业务项目时，从本仓库运行下列命令，将路径替换为实际项目根目录。项目级安装会补齐 `aicoding` 下的备份目录忽略规则。
 
 ```sh
-python scripts/install_bpm_skills.py --project-root "<BPM 项目根目录>" --dry-run
-python scripts/install_bpm_skills.py --project-root "<BPM 项目根目录>"
+python skills/bpm/install_bpm_skills.py --project-root "<BPM 项目根目录>" --dry-run
+python skills/bpm/install_bpm_skills.py --project-root "<BPM 项目根目录>"
 ```
 
 以后在本仓库执行 `git pull`，然后用原来的安装参数加 `--update`。可以先加 `--dry-run` 看待更新文件。
+
+从旧版升级时，将原命令中的脚本路径改为 `skills/bpm/install_bpm_skills.py`，安装参数可继续沿用。
 
 ## 配置和调用
 

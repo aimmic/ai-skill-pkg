@@ -45,4 +45,4 @@ python "<Skill目录>/scripts/import_xml.py" --target-num P_Demo_MainPage --tran
 
 有差异时，在 XML 旁的 `.bpm-import/<UTC时间-随机ID>/` 保存原始基线和服务器原值。预览有待写字段或出现预检冲突时生成 `changes.diff`。正式导入有备份且核验成功时保存核验快照。单次运行中逐字节一致的 XML 只存一份，原有名称由 `roles` 映射到实际路径。服务器、稿件和基线都一致时，默认 `files=[]`。`--backup-dir` 可指定备份根目录，历史备份按运行目录保留。
 
-三种工具使用同一套脚本与配置。从源仓库运行统一安装器 `scripts/install_bpm_skills.py --skill import`。默认项目级安装需要 `--project-root`，用户级安装使用 `--scope user`。Codex 使用 `$bpm-import-xml`，Cursor、Claude Code 使用 `/bpm-import-xml`。详细安装命令见 [配置与部署](references/setup.md#安装)。网络或安装目录权限按当前工具正常授权机制处理。
+三种工具使用同一套脚本与配置。从源仓库运行统一安装器 `skills/bpm/install_bpm_skills.py --skill import`。默认项目级安装需要 `--project-root`，用户级安装使用 `--scope user`。Codex 使用 `$bpm-import-xml`，Cursor、Claude Code 使用 `/bpm-import-xml`。详细安装命令见 [配置与部署](references/setup.md#安装)。网络或安装目录权限按当前工具正常授权机制处理。

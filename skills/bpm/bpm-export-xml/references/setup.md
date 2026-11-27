@@ -188,11 +188,11 @@ HTML 提供 UTF-8 声明和基本文档结构，正文保留原字段内容，�
 
 ## 安装到三种工具
 
-从源仓库运行统一安装器 `scripts/install_bpm_skills.py`。`--skill export` 只安装导出 Skill，`--skill import` 只安装导入 Skill，`--skill all`（默认）安装两者。`--tool` 默认覆盖 Codex、Cursor 和 Claude Code。项目级安装需要 `--project-root`，目标同名文件内容不同时需加 `--update`。下面的命令从源仓库根目录运行。
+从源仓库运行统一安装器 `skills/bpm/install_bpm_skills.py`。`--skill export` 只安装导出 Skill，`--skill import` 只安装导入 Skill，`--skill all`（默认）安装两者。`--tool` 默认覆盖 Codex、Cursor 和 Claude Code。项目级安装需要 `--project-root`，目标同名文件内容不同时需加 `--update`。下面的命令从源仓库根目录运行。
 
 ```text
-python scripts/install_bpm_skills.py --skill export --project-root "<BPM 项目根目录>" --dry-run
-python scripts/install_bpm_skills.py --skill export --project-root "<BPM 项目根目录>"
+python skills/bpm/install_bpm_skills.py --skill export --project-root "<BPM 项目根目录>" --dry-run
+python skills/bpm/install_bpm_skills.py --skill export --project-root "<BPM 项目根目录>"
 ```
 
 项目级安装会在项目根目录的 `.gitignore` 中补齐 `**/aicoding/**/.bpm-export/` 和 `**/aicoding/**/.bpm-import/`，覆盖各级 `aicoding` 目录内的两类备份。已有规则会保留，重复安装只补齐缺失的条目。`--dry-run` 会列出拟新增或覆盖的文件，以及拟添加的规则。用户级安装只复制 Skill 文件。Java 规则源码留在源仓库，`agents/openai.yaml` 仅随 Codex 安装。
@@ -202,7 +202,7 @@ python scripts/install_bpm_skills.py --skill export --project-root "<BPM 项目�
 用户级全局安装需显式加 `--scope user`，例如当前 Codex 客户端和其它两个工具的全局安装命令：
 
 ```text
-python scripts/install_bpm_skills.py --skill export --scope user --codex-layout codex
+python skills/bpm/install_bpm_skills.py --skill export --scope user --codex-layout codex
 ```
 
 | 工具 | 用户级目录 | 调用 |

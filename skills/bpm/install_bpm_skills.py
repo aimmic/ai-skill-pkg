@@ -10,7 +10,7 @@ import sys
 import tempfile
 
 
-SKILLS_ROOT = Path(__file__).resolve().parents[1] / "skills" / "bpm"
+SKILLS_ROOT = Path(__file__).resolve().parent
 SKILLS = {
     "export": ("bpm-export-xml", "R_S001_BExportXml.java"),
     "import": ("bpm-import-xml", "R_S001_BImportXml.java"),
