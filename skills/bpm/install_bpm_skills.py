@@ -40,7 +40,7 @@ def tool_roots(tool, project_root, codex_layout, user_home):
     return roots if tool == "all" else {tool: roots[tool]}
 
 
-def package_files(source, required_rule):
+def package_files(source, server_rule):
     files = []
     for path in source.rglob("*"):
         relative = path.relative_to(source)
@@ -51,8 +51,8 @@ def package_files(source, required_rule):
             raise ValueError("Skill 源包不应包含符号链接：" + str(path))
         if path.is_file():
             files.append(relative)
-    rule_path = Path("assets", required_rule)
-    if Path("SKILL.md") not in files or rule_path not in files:
+    rule_path = Path("assets", server_rule)
+    if Path("SKILL.md") not in files:
         raise ValueError("Skill 源包不完整：" + str(source))
     return sorted(relative for relative in files if relative != rule_path)
 
@@ -108,9 +108,9 @@ def update_project_gitignore(project_root, dry_run):
 def install(selected, roots, *, project_root=None, update=False, dry_run=False):
     plans = []
     for selection in selected:
-        skill, required_rule = SKILLS[selection]
+        skill, server_rule = SKILLS[selection]
         source = (SKILLS_ROOT / skill).resolve()
-        files = package_files(source, required_rule)
+        files = package_files(source, server_rule)
         files_without_codex_metadata = [relative for relative in files if relative != CODEX_METADATA]
         for tool, root in roots.items():
             target = root / skill
