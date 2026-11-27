@@ -9,27 +9,89 @@
 
 ## 安装 BPM Skills
 
-需要 Git 和 Python 3.9 或更高版本。安装、导入和导出脚本均使用 Python 标准库。
+使用 Git 克隆本仓库，或在 GitHub 仓库页面选择 **Code → Download ZIP** 并解压。下面的安装命令都从 `ai-skill-pkg` 源码目录运行。
 
 ```sh
 git clone https://github.com/aimmic/ai-skill-pkg.git
 cd ai-skill-pkg
-python skills/bpm/install_bpm_skills.py --skill all --scope user --codex-layout codex --dry-run
-python skills/bpm/install_bpm_skills.py --skill all --scope user --codex-layout codex
 ```
 
-`--skill export` 或 `--skill import` 可只安装其中一个。`--tool codex`、`--tool cursor` 或 `--tool claude` 可指定工具。Codex 使用 `.agents/skills` 布局时，省略 `--codex-layout codex` 或改为 `--codex-layout agents`。
+### 有 Python 环境
 
-装到指定业务项目时，从本仓库运行下列命令，将路径替换为实际项目根目录。项目级安装会补齐 `aicoding` 下的备份目录忽略规则。
+使用统一安装器 `skills/bpm/install_bpm_skills.py`。需要 Python 3.9 或更高版本。Windows 使用 `python --version` 检查版本，Linux 使用 `python3 --version`。安装、导入和导出脚本均使用 Python 标准库，无需 `pip install`。
 
-```sh
-python skills/bpm/install_bpm_skills.py --project-root "<BPM 项目根目录>" --dry-run
-python skills/bpm/install_bpm_skills.py --project-root "<BPM 项目根目录>"
+#### 安装到用户目录
+
+下列命令为 Codex、Cursor 和 Claude Code 安装两个 Skill。每组第一条只预览，确认输出中的目标目录后再执行第二条。Codex 默认使用 `.agents/skills`。如果使用 `.codex/skills`，将 `--codex-layout agents` 改为 `--codex-layout codex`。
+
+**Windows（PowerShell）**
+
+```powershell
+python skills/bpm/install_bpm_skills.py --scope user --codex-layout agents --dry-run
+python skills/bpm/install_bpm_skills.py --scope user --codex-layout agents
 ```
 
-以后在本仓库执行 `git pull`，然后用原来的安装参数加 `--update`。可以先加 `--dry-run` 看待更新文件。
+**Linux**
 
-从旧版升级时，将原命令中的脚本路径改为 `skills/bpm/install_bpm_skills.py`，安装参数可继续沿用。
+```bash
+python3 skills/bpm/install_bpm_skills.py --scope user --codex-layout agents --dry-run
+python3 skills/bpm/install_bpm_skills.py --scope user --codex-layout agents
+```
+
+#### 安装到指定项目
+
+将示例路径换成实际 BPM 项目根目录。在命令末尾加 `--dry-run` 可以先预览。项目级安装会为项目根目录的 `.gitignore` 补齐 `aicoding` 下的备份目录规则。
+
+**Windows（PowerShell）**
+
+```powershell
+python skills/bpm/install_bpm_skills.py --scope project --project-root "D:\work\bpm-project"
+```
+
+**Linux**
+
+```bash
+python3 skills/bpm/install_bpm_skills.py --scope project --project-root "$HOME/work/bpm-project"
+```
+
+#### 安装参数与更新
+
+| 参数 | 说明 |
+| --- | --- |
+| `--skill` | 可选 `all`、`export`、`import`，默认安装两个 Skill。 |
+| `--tool` | 可选 `all`、`codex`、`cursor`、`claude`，默认安装到三种工具的目录。 |
+| `--scope` | 可选 `project`、`user`，默认为项目级。 |
+| `--project-root <目录>` | 项目级安装必填。 |
+| `--codex-layout` | 可选 `agents`、`codex`，默认使用 `agents`。对应目录见下表。 |
+| `--user-home <目录>` | 用户级安装时使用指定目录作为用户主目录。指定后直接按该目录确定目标，不读取 `CODEX_HOME`。 |
+| `--dry-run` | 预览待新增或更新的文件，以及项目级安装需补齐的忽略规则。 |
+| `--update` | 允许覆盖内容不同的同名文件，保留目标中的额外文件和已有认证文件。 |
+
+更新时，在克隆的源码目录执行 `git pull`，或重新下载并解压 ZIP。沿用原来的安装参数并加 `--update`，可同时加 `--dry-run` 预览。若修改过安装目录里的 `config/config.json`，更新前先备份，或按下文将自定义配置放到独立的本机配置目录。旧版安装命令可将脚本路径改为 `skills/bpm/install_bpm_skills.py`，继续沿用原参数。
+
+### 无 Python 环境
+
+Windows 和 Linux 都可以通过文件管理器或终端手动复制 Skill 文件。**手动安装无需 Python，实际执行 XML 导入和导出仍需要 Python 3.9+。**
+
+1. 按下表选择目标工具和安装范围。`~` 代表当前用户主目录，`<项目根目录>` 代表 BPM 项目根目录。Codex 选择实际使用的一种布局即可。
+
+   | 工具 | 用户级目录 | 项目级目录 |
+   | --- | --- | --- |
+   | Codex（`agents` 布局） | `~/.agents/skills/` | `<项目根目录>/.agents/skills/` |
+   | Codex（`codex` 布局） | `~/.codex/skills/`，设置 `CODEX_HOME` 时使用其下的 `skills/` | `<项目根目录>/.codex/skills/` |
+   | Cursor | `~/.cursor/skills/` | `<项目根目录>/.cursor/skills/` |
+   | Claude Code | `~/.claude/skills/` | `<项目根目录>/.claude/skills/` |
+
+2. 从源码目录的 `skills/bpm/` 选择 `bpm-export-xml`、`bpm-import-xml` 或两者。在选定的目标目录下创建同名子目录。导出 Skill 的入口文件应位于 `<目标目录>/bpm-export-xml/SKILL.md`。
+3. 为每个 Skill 复制 `SKILL.md`、`scripts/` 下的 `.py` 文件、`references/`，以及 `config/config.json`、`config/config.example.json` 和 `config/credentials.example.json`，保持原目录结构。装到 Codex 时再复制 `agents/openai.yaml`。`assets/` 下的 Java 源码留在源仓库，供 BPM 服务端部署。真实认证文件 `config/credentials.json` 和 `config/cookie.txt` 按下文在本机配置。
+4. 安装到项目时，在项目根目录的 `.gitignore` 中补齐以下规则。用户级安装可跳过这一步。
+
+   ```gitignore
+   **/aicoding/**/.bpm-export/
+   **/aicoding/**/.bpm-import/
+   ```
+
+5. 手动更新时，从新版本源码复制上述文件。覆盖已有文件前先检查差异，保留已有的认证文件和自定义配置。
 
 ## 配置和调用
 
@@ -39,3 +101,47 @@ python skills/bpm/install_bpm_skills.py --project-root "<BPM 项目根目录>"
 4. 在 Codex 中显式使用 `$bpm-export-xml` 或 `$bpm-import-xml`。在 Cursor、Claude Code 中使用对应的 `/bpm-export-xml` 或 `/bpm-import-xml`。导入时先执行预览，再确认是否写入。
 
 详细说明见 [导出配置与部署](skills/bpm/bpm-export-xml/references/setup.md) 和 [导入配置与部署](skills/bpm/bpm-import-xml/references/setup.md)。
+
+## 导出和导入示例
+
+以 SparkPlatform 应用的页面 `P_SparkPlatform_aiProjectMainContent` 为例。在 BPM 项目中使用已安装的 Skill，导出和导入应配置为同一个 BPM 环境。
+
+### 导出页面
+
+| 工具 | 调用示例 |
+| --- | --- |
+| Codex | `$bpm-export-xml P_SparkPlatform_aiProjectMainContent` |
+| Cursor、Claude Code | `/bpm-export-xml P_SparkPlatform_aiProjectMainContent` |
+
+使用默认输出目录时，导出的 XML 和 HTML 位于项目下的同一目录。
+
+```text
+aicoding/SparkPlatform/page/P_SparkPlatform_aiProjectMainContent/
+  P_SparkPlatform_aiProjectMainContent.xml
+  P_SparkPlatform_aiProjectMainContent.html
+```
+
+### 导入修改后的页面
+
+编辑导出的 `.html`，保留 `BPM-EXPORT` 区块标记和同名的原始 `.xml`。导入时使用 `.xml` 作为版本比对基线。
+
+| 步骤 | Codex | Cursor、Claude Code |
+| --- | --- | --- |
+| 预览拟写入的变更 | `$bpm-import-xml 预览 P_SparkPlatform_aiProjectMainContent 的导入变更` | `/bpm-import-xml 预览 P_SparkPlatform_aiProjectMainContent 的导入变更` |
+| 核对预览后写入 BPM | `$bpm-import-xml 确认导入 P_SparkPlatform_aiProjectMainContent，写入 BPM` | `/bpm-import-xml 确认导入 P_SparkPlatform_aiProjectMainContent，写入 BPM` |
+| 直接导入（跳过预览，写入前仍会预检） | `$bpm-import-xml P_SparkPlatform_aiProjectMainContent` | `/bpm-import-xml P_SparkPlatform_aiProjectMainContent` |
+
+### 直接运行脚本
+
+从 BPM 项目根目录执行。将命令中的 Skill 目录替换为对应 Skill 的实际安装路径。Linux 上将 `python` 换成 `python3`。按编号导入时，确保导入配置的输入目录与导出文件所在的输出根目录一致，默认都是项目的 `aicoding`。
+
+```sh
+# 导出页面
+python "<导出 Skill 目录>/scripts/export_xml.py" --target-num P_SparkPlatform_aiProjectMainContent
+
+# 修改导出的 HTML 后预览导入
+python "<导入 Skill 目录>/scripts/import_xml.py" --target-num P_SparkPlatform_aiProjectMainContent --dry-run
+
+# 核对预览后正式写入 BPM
+python "<导入 Skill 目录>/scripts/import_xml.py" --target-num P_SparkPlatform_aiProjectMainContent --apply
+```

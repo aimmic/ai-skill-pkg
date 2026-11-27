@@ -90,16 +90,56 @@ Base64 避免平台 WebService 的单引号替换影响源码。每个解码字�
 
 ## 安装
 
-从源仓库运行统一安装器 `skills/bpm/install_bpm_skills.py`。`--skill import` 只安装导入 Skill，`--skill export` 只安装导出 Skill，`--skill all`（默认）安装两者。`--tool` 默认覆盖 Codex、Cursor 和 Claude Code。下面的命令从源仓库根目录运行。
+先克隆 `ai-skill-pkg` 源仓库，或在 GitHub 仓库页面选择 **Code → Download ZIP** 并解压。安装命令均从源仓库根目录运行。
 
-```text
-python skills/bpm/install_bpm_skills.py --skill import --project-root "<BPM 项目根目录>" --dry-run
-python skills/bpm/install_bpm_skills.py --skill import --project-root "<BPM 项目根目录>"
-python skills/bpm/install_bpm_skills.py --skill import --scope user --codex-layout codex
+### 有 Python 环境
+
+统一安装器需要 Python 3.9+。Windows 用 `python --version` 检查版本，Linux 用 `python3 --version`。脚本只使用 Python 标准库，无需 `pip install`。
+
+以下命令只安装 `bpm-import-xml`，默认覆盖 Codex、Cursor 和 Claude Code。每组第一条安装到用户目录，第二条安装到指定项目。请把示例路径换成实际项目根目录。可以先在命令末尾加 `--dry-run`，检查目标目录和待新增或覆盖的文件。
+
+**Windows（PowerShell）**
+
+```powershell
+python skills/bpm/install_bpm_skills.py --skill import --scope user
+python skills/bpm/install_bpm_skills.py --skill import --scope project --project-root "D:\work\bpm-project"
 ```
 
-项目级安装会在项目根目录的 `.gitignore` 中补齐 `**/aicoding/**/.bpm-export/` 和 `**/aicoding/**/.bpm-import/`，覆盖各级 `aicoding` 目录内的两类备份。已有规则会保留，重复安装只补齐缺失的条目。`--dry-run` 会列出拟新增或覆盖的文件，以及拟添加的规则。用户级安装只复制 Skill 文件。Java 规则源码留在源仓库，`agents/openai.yaml` 仅随 Codex 安装。
+**Linux**
 
-默认项目级安装必须提供项目目录。全局安装的 Codex 路径为 `$CODEX_HOME/skills/bpm-import-xml` 或 `~/.codex/skills/bpm-import-xml`；选择 `--codex-layout agents` 时为 `~/.agents/skills/bpm-import-xml`。Cursor 为 `~/.cursor/skills/bpm-import-xml`，Claude Code 为 `~/.claude/skills/bpm-import-xml`。已存在不同文件需明确 `--update`，不会删除其它文件。
+```bash
+python3 skills/bpm/install_bpm_skills.py --skill import --scope user
+python3 skills/bpm/install_bpm_skills.py --skill import --scope project --project-root "$HOME/work/bpm-project"
+```
 
-安装器排除 `config/credentials.json`、`config/cookie.txt` 和 Python 缓存。安装后按调用方式在生效配置旁准备对应的本地认证文件。更新安装会保留已有的认证文件。Codex 使用 `policy.allow_implicit_invocation=false`，其它两种工具使用 `disable-model-invocation=true`。
+- 要安装两个 Skill，使用 `--skill all`。只安装到一种工具时，指定 `--tool codex`、`--tool cursor` 或 `--tool claude`。
+- Codex 默认使用 `agents` 布局。使用 `.codex/skills` 布局时加 `--codex-layout codex`。用户级安装可以用 `--user-home <目录>` 指定用户主目录，指定后，即使设置了 `CODEX_HOME`，也按指定目录定位。
+- 更新时，先在克隆的源码目录执行 `git pull`，或重新下载并解压 ZIP。沿用原安装参数并加 `--update`，可同时加 `--dry-run` 预览。安装器会保留目标目录中的额外文件和已有认证文件。修改过安装目录内的 `config/config.json` 时，更新前先备份，或按本机配置说明使用独立配置文件。
+
+### 无 Python 环境
+
+Windows 和 Linux 都可以手动复制 Skill 文件。实际执行 XML 导入时，仍需在运行脚本的环境中提供 Python 3.9+。
+
+1. 按下表选择工具和安装范围。`~` 代表用户主目录，`<项目根目录>` 代表 BPM 项目根目录。Codex 选择实际使用的一种布局即可。
+
+   | 工具 | 用户级目录 | 项目级目录 |
+   | --- | --- | --- |
+   | Codex（`agents` 布局） | `~/.agents/skills/` | `<项目根目录>/.agents/skills/` |
+   | Codex（`codex` 布局） | `~/.codex/skills/`，设置 `CODEX_HOME` 时使用其下的 `skills/` | `<项目根目录>/.codex/skills/` |
+   | Cursor | `~/.cursor/skills/` | `<项目根目录>/.cursor/skills/` |
+   | Claude Code | `~/.claude/skills/` | `<项目根目录>/.claude/skills/` |
+
+2. 从源仓库的 `skills/bpm/bpm-import-xml/` 复制 `SKILL.md`、`scripts/` 下的 `.py` 文件、`references/`，以及 `config/config.json`、`config/config.example.json` 和 `config/credentials.example.json`。保留原目录结构，确保入口位于 `<目标目录>/bpm-import-xml/SKILL.md`。装到 Codex 时一并复制 `agents/openai.yaml`。
+3. Java 规则源码保留在源仓库的 `assets/` 目录，供 BPM 服务端部署。真实认证文件 `config/credentials.json`、`config/cookie.txt` 按[配置](#配置)说明在本机准备。
+4. 手动更新时，从新版本源码复制第 2 步所列的文件。覆盖前先检查差异，保留已有认证文件和自定义配置。
+
+### 项目级安装的 Git 忽略规则
+
+统一安装器会在项目根目录的 `.gitignore` 中补齐以下规则。手动安装到项目时，请在 `.gitignore` 中添加缺失的规则。用户级安装可跳过这一步。
+
+```gitignore
+**/aicoding/**/.bpm-export/
+**/aicoding/**/.bpm-import/
+```
+
+安装后，在 Codex 中使用 `$bpm-import-xml`，在 Cursor 或 Claude Code 中使用 `/bpm-import-xml`。Codex 通过 `policy.allow_implicit_invocation: false` 关闭隐式调用，Cursor 和 Claude Code 使用 `disable-model-invocation: true`。
