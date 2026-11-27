@@ -8,7 +8,7 @@
   "cookie_env": "BPM_EXPORT_COOKIE",
   "authorization_env": "BPM_EXPORT_AUTHORIZATION",
   "ca_file": "",
-  "verify_ssl": true,
+  "verify_ssl": false,
   "timeout": 60,
   "max_mb": 64
 }

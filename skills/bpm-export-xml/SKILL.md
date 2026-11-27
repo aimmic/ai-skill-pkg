@@ -30,7 +30,7 @@ WebService 使用 `<base_url>/WF_RunRulePort`，可通过 `webservice_url` 或 `
 
 HTTP 调用模式先使用配置地址或 `--base-url` 指定的协议；若连接、HTTP 状态、响应格式或 XML 校验失败，再切换另一协议请求一次：HTTPS 失败后尝试 HTTP，HTTP 失败后尝试 HTTPS。切换时保留主机、显式端口、路径、查询参数、POST 参数和认证头，HTTPS 仍使用本次配置的 TLS 校验方式。任一次成功且 XML 校验通过后保存文件；切换成功会在 `warnings` 标记，两次均失败时汇总两次脱敏错误。每次导出最多请求两次。配置、凭据文件和本地保存错误不触发协议切换；WebService 模式不切换协议。
 
-随包配置通过 `verify_ssl: true` 校验 HTTPS 证书和域名。自定义配置保留该字段，或使用 `--verify-tls` 显式开启校验。内部 CA 环境使用配置 `ca_file` 或 `--ca-file` 指定可信 CA 的 PEM 文件，同时开启校验；配置内相对路径按配置文件目录解析。`--insecure` 可在本次请求跳过校验，覆盖 `verify_ssl: true`，但不能与非空 CA 文件同时使用。脚本仅设置本次请求的 SSL 上下文，`warnings` 会标识实际跳过校验的 HTTPS 请求。证书处理与登录状态是两个独立问题；出现 302 时检查登录会话和地址，不自动跟随门户跳转、转发凭据或改为匿名访问。
+随包配置的 `verify_ssl` 默认为 `false`。使用 HTTPS 时，默认跳过证书和域名校验。可设置 `verify_ssl: true` 或使用 `--verify-tls` 开启校验。内部 CA 环境使用配置 `ca_file` 或 `--ca-file` 指定可信 CA 的 PEM 文件，同时开启校验；配置内相对路径按配置文件目录解析。`--insecure` 可在本次请求跳过校验，覆盖 `verify_ssl: true`，但不能与非空 CA 文件同时使用。脚本仅设置本次请求的 SSL 上下文，`warnings` 会标识实际跳过校验的 HTTPS 请求。证书处理与登录状态是两个独立问题；出现 302 时检查登录会话和地址，不自动跟随门户跳转、转发凭据或改为匿名访问。
 
 3. 定位本 `SKILL.md` 所在目录，使用其绝对路径运行 `scripts/export_xml.py`。Python 需要 3.9 或以上，不需要第三方依赖。Windows 使用 `python`，其他系统使用可用的 Python 3。
 

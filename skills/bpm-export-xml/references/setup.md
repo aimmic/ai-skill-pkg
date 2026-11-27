@@ -103,7 +103,7 @@ HTTP 调用模式（`--transport http`）先使用配置的 `base_url` 或 CLI `
 
 ## HTTPS 证书与导出失败排查
 
-随包配置通过 `"verify_ssl": true` 校验 HTTPS 服务器证书和域名，使用本机 Python 的信任配置。自定义配置应保留该字段，也可以通过 `--verify-tls` 开启校验。
+随包配置的 `"verify_ssl"` 默认为 `false`，使用 HTTPS 时默认跳过服务器证书和域名校验。设置 `"verify_ssl": true` 或使用 `--verify-tls` 可开启校验，并使用本机 Python 的信任配置。
 
 非空 `ca_file` 或 `--ca-file` 也会开启校验，即使 `verify_ssl` 为 `false`。内部 CA 未受信任时，从管理员等可信渠道取得 CA 根证书及必要的中间证书，保存为 PEM 文件并加载。该方式在现有信任配置上补充 CA，仍校验域名和证书有效性。证书文件不是登录凭据，也不能代替 Cookie。
 

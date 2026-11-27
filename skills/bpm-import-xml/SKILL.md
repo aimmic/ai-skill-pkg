@@ -37,7 +37,7 @@ python "<Skill目录>/scripts/import_xml.py" --target-num P_Demo_MainPage --tran
 
 随包配置从生效的 `config.json` 同目录读取认证文件。WebService 使用 `credentials.json`，包含 `sysid`、`syspwd`、`userid`，凭据缺失或错误时停止。按 [配置与部署](references/setup.md#配置) 在本地填写。不要在聊天中索要或显示凭据，不读浏览器凭据数据库。
 
-`--transport http` 默认使用同目录的 `cookie.txt`。如需使用 `BPM_IMPORT_COOKIE`，从生效配置移除 `cookie_file`。所有请求固定使用配置的地址和协议，写入最多发送一次，重定向直接报错。随包配置启用 HTTPS 校验，也支持 `--verify-tls` 和 `--ca-file`。
+`--transport http` 默认使用同目录的 `cookie.txt`。如需使用 `BPM_IMPORT_COOKIE`，从生效配置移除 `cookie_file`。所有请求固定使用配置的地址和协议，写入最多发送一次，重定向直接报错。随包配置的 `verify_ssl` 默认为 `false`。使用 HTTPS 时，默认跳过证书和域名校验。可设置 `verify_ssl: true`，或使用 `--verify-tls` 或 `--ca-file` 开启校验。
 
 ## 结果与安装
 

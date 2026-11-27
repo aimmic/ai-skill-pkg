@@ -53,7 +53,7 @@ Python 3.9+ 标准库，无第三方客户端依赖。配置优先级：
 
 默认 SOAP POST `<base_url>/WF_RunRulePort`，不要使用 `?wsdl` 地址。仅发送接口凭据。显式 `--transport http` 时，POST `<base_url>/rule?wf_num=R_S001_BImportXml`，使用 `--cookie-file`、配置 `cookie_file` 或 `BPM_IMPORT_COOKIE`。若使用 `BPM_IMPORT_COOKIE`，从生效配置移除 `cookie_file`。还支持 `BPM_IMPORT_AUTHORIZATION`、`BPM_IMPORT_HEADERS`，可用 `cookie_env`、`authorization_env`、`headers_env` 更换名称。WebService 不读取这些头和文件，HTTP 不读取接口凭据。
 
-随包配置通过 `verify_ssl: true` 校验 HTTPS。`--verify-tls` 显式开启校验，`--ca-file` 使用可信 CA，`--insecure` 仅对当前请求跳过校验。非空 CA 与 insecure 不能并用。TLS 警告会出现在结果中。
+随包配置的 `verify_ssl` 默认为 `false`，使用 HTTPS 时默认跳过证书和域名校验。可设置 `verify_ssl: true` 开启校验。`--verify-tls` 显式开启校验，`--ca-file` 使用可信 CA，`--insecure` 仅对当前请求跳过校验。非空 CA 与 insecure 不能并用。TLS 警告会出现在结果中。
 
 预检、写入和可选回读均使用配置指定的地址和协议。重定向直接报错，写请求最多发送一次。超时或响应无效时先只读核对数据库状态。
 
