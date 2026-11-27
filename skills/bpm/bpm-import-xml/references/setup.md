@@ -151,9 +151,19 @@ Windows 和 Linux 都可以手动复制 Skill 文件。实际执行 XML 导入�
    | Cursor | `~/.cursor/skills/` | `<项目根目录>/.cursor/skills/` |
    | Claude Code | `~/.claude/skills/` | `<项目根目录>/.claude/skills/` |
 
-2. 从源仓库的 `skills/bpm/bpm-import-xml/` 复制 `SKILL.md`、`scripts/` 下的 `.py` 文件、`references/`，以及 `config/config.json`、`config/config.example.json` 和 `config/credentials.example.json`。保留原目录结构，确保入口位于 `<目标目录>/bpm-import-xml/SKILL.md`。装到 Codex 时一并复制 `agents/openai.yaml`。
-3. Java 规则源码保留在源仓库的 `assets/` 目录，供 BPM 服务端部署。真实认证文件 `config/credentials.json`、`config/cookie.txt` 按[配置](#配置)说明在本机准备。
-4. 手动更新时，从新版本源码复制第 2 步所列的文件。覆盖前先检查差异，保留已有认证文件和自定义配置。
+2. 在解压或克隆后的 `ai-skill-pkg` 源码目录中，找到 `skills/bpm/bpm-import-xml/`。在第 1 步选定的 `skills` 目录下创建 `bpm-import-xml/` 子目录，即 `<目标目录>/bpm-import-xml/`。
+
+3. 打开第 2 步找到的源目录，把下列文件复制到新建的 `bpm-import-xml/` 子目录，并保留路径层级。复制后，入口文件位于 `<目标目录>/bpm-import-xml/SKILL.md`。
+
+   - `SKILL.md`
+   - `scripts/` 目录下的所有 `.py` 文件，放到目标的 `scripts/` 中。
+   - `references/` 整个目录。
+   - `config/` 中的 `config.json`、`config.example.json` 和 `credentials.example.json`，放到目标的 `config/` 中。
+   - 安装到 Codex 时，额外复制 `agents/openai.yaml`，放到目标的 `agents/` 中。
+
+   复制完成后，按 [配置](#配置) 说明在本机准备 `credentials.json` 或 `cookie.txt`。
+
+4. 手动更新时，从新版本源码复制第 3 步所列的文件。覆盖前先检查差异，保留已有认证文件和自定义配置。
 
 ### 项目级安装的 Git 忽略规则
 
