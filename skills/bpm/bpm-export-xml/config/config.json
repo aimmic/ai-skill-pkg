@@ -3,7 +3,7 @@
   "rule": "R_S001_BExportXml",
   "transport": "webservice",
   "webservice_url": "",
-  "credentials_file": "credentials.json",
+  "credentials_file": "~/.config/bpm/credentials.json",
   "cookie_file": "cookie.txt",
   "cookie_env": "BPM_EXPORT_COOKIE",
   "authorization_env": "BPM_EXPORT_AUTHORIZATION",
