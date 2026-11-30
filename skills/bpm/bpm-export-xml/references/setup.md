@@ -81,9 +81,9 @@ HTTP 模式成功返回 HTTP 200、`application/xml;charset=UTF-8`、`X-BPM-Reco
 
 ## 认证
 
-默认使用独立文件 `skills/bpm-export-xml/config/credentials.json`，格式参见同目录 `credentials.example.json`。填写 `sysid`（业务系统接口账号）、`syspwd`（接口密码）、`userid`（执行规则的用户），三个值都必须为非空字符串。它们不是浏览器登录密码或 Cookie。从 `credentials.example.json` 创建本机的凭据文件。真实凭据文件已加入 Git 忽略。
+WebService 使用独立的凭据文件，格式参见 `config/credentials.example.json`。填写 `sysid`（业务系统接口账号）、`syspwd`（接口密码）、`userid`（执行规则的用户），三个值都必须为非空字符串。它们不是浏览器登录密码或 Cookie。从 `credentials.example.json` 创建本机的凭据文件。真实凭据文件已加入 Git 忽略。
 
-凭据路径优先使用 `--credentials-file`，其次使用配置的 `credentials_file`。两者均未指定时，先查找当前项目的 `skills/bpm-export-xml/config/credentials.json`，不存在时查找脚本所属 Skill 的同一路径。随包配置使用相对路径 `credentials.json`，指向生效配置的同目录。三个工具可以通过 `~/.config/bpm-export-xml/config.json` 共用配置及其对应凭据。
+凭据路径优先使用 `--credentials-file`，其次使用配置的 `credentials_file`。两者均未指定时，先查找当前项目的 `skills/bpm-export-xml/config/credentials.json`，不存在时查找脚本所属 Skill 的同一路径。随包配置默认指向 `~/.config/bpm/credentials.json`。项目级安装器将安装配置指向项目根目录下的 `.config/bpm/credentials.json`，并在项目文件缺失时从用户目录复制。更新保留已有的项目凭据，用户目录没有凭据时可在项目中按示例自行配置。独立的自定义配置可通过 `credentials_file` 指定实际路径。
 
 WebService 模式不读取 Cookie 文件、Cookie/Authorization 环境变量或 HTTP 模式的自定义请求头。凭据缺失、空值、格式错误时在发送请求前停止，不输出凭据或 SOAP 报文。
 
@@ -307,6 +307,7 @@ pwsh -NoProfile -File ./skills/bpm/install_bpm_skills.ps1 -Skill export -Project
 ```gitignore
 **/aicoding/**/.bpm-export/
 **/aicoding/**/.bpm-import/
+/.config/bpm/credentials.json
 ```
 
 本 Skill 仅供显式调用。Codex 的 `agents/openai.yaml` 设置 `policy.allow_implicit_invocation: false`；共享 `SKILL.md` 的 frontmatter 设置 `disable-model-invocation: true`，供 Cursor、Claude Code 关闭自动调用。普通自然语言要求导出不会触发本 Skill。原生命令为 Codex 的 `$bpm-export-xml`、Cursor 和 Claude Code 的 `/bpm-export-xml`；`$bpm-export-xml` 在 Claude Code 中不是原生斜杠命令。

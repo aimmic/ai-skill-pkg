@@ -6,6 +6,8 @@ import json
 import os
 from pathlib import Path
 import shutil
+import stat
+import subprocess
 import sys
 import tempfile
 
@@ -17,7 +19,16 @@ SKILLS = {
 }
 EXCLUDED_FILES = {"config/credentials.json", "config/cookie.txt"}
 CODEX_METADATA = Path("agents/openai.yaml")
-BACKUP_IGNORE_RULES = (b"**/aicoding/**/.bpm-export/", b"**/aicoding/**/.bpm-import/")
+CONFIG_FILE = Path("config/config.json")
+SHARED_CREDENTIAL = Path(".config/bpm/credentials.json")
+HOME_CREDENTIAL_SETTING = b'"credentials_file": "~/.config/bpm/credentials.json"'
+# Installed config is at <project>/<tool>/skills/<skill>/config/config.json.
+PROJECT_CREDENTIAL_SETTING = b'"credentials_file": "../../../../.config/bpm/credentials.json"'
+PROJECT_IGNORE_RULES = (
+    b"**/aicoding/**/.bpm-export/",
+    b"**/aicoding/**/.bpm-import/",
+    b"/.config/bpm/credentials.json",
+)
 
 
 def resolve_project_root(value):
@@ -57,7 +68,7 @@ def package_files(source, server_rule):
     return sorted(relative for relative in files if relative != rule_path)
 
 
-def plan_copies(source, target, files, update):
+def plan_copies(source, target, files, update, project_config):
     if source == target or source in target.parents or target in source.parents:
         raise ValueError("目标目录不能与源目录重叠：" + str(target))
     directories = {target, *target.parents}
@@ -75,7 +86,10 @@ def plan_copies(source, target, files, update):
             raise ValueError("目标文件类型冲突：" + str(destination))
         if not exists:
             changes.append((relative, "add"))
-        elif destination.read_bytes() != (source / relative).read_bytes():
+        elif destination.read_bytes() != (
+            project_config if relative == CONFIG_FILE and project_config is not None
+            else (source / relative).read_bytes()
+        ):
             if not update:
                 raise ValueError("目标已有不同内容，需显式 --update：" + str(destination))
             changes.append((relative, "update"))
@@ -88,7 +102,7 @@ def update_project_gitignore(project_root, dry_run):
         raise ValueError(".gitignore 必须是普通文件：" + str(path))
     existing = path.read_bytes() if path.exists() else b""
     existing_lines = existing.removeprefix(b"\xef\xbb\xbf").splitlines()
-    missing = [rule for rule in BACKUP_IGNORE_RULES if rule not in existing_lines]
+    missing = [rule for rule in PROJECT_IGNORE_RULES if rule not in existing_lines]
     if missing and not dry_run:
         newline = b"\r\n" if b"\r\n" in existing else b"\n"
         separator = newline if existing_lines and not existing.endswith(b"\n") else b""
@@ -105,28 +119,77 @@ def update_project_gitignore(project_root, dry_run):
     return {"path": str(path), "rules": [rule.decode("ascii") for rule in missing]}
 
 
-def install(selected, roots, *, project_root=None, update=False, dry_run=False):
+def project_credential_plan(project_root, user_home):
+    home = Path(user_home).expanduser().resolve() if user_home else Path.home()
+    source = home / SHARED_CREDENTIAL
+    target = project_root / SHARED_CREDENTIAL
+    for path in (target.parent.parent, target.parent, target):
+        try:
+            info = path.lstat()
+        except FileNotFoundError:
+            continue
+        expected_type = stat.S_ISREG if path == target else stat.S_ISDIR
+        if (not expected_type(info.st_mode)
+                or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
+            raise ValueError("项目凭据路径必须使用普通目录和文件：" + str(path))
+    action = "preserve" if target.is_file() else "copy" if source.is_file() else "missing"
+    return source, target, action
+
+
+def copy_project_credential(source, target, project_root):
+    if any((root / ".git").exists() for root in (project_root, *project_root.parents)):
+        result = subprocess.run(["git", "-C", str(project_root), "check-ignore", "-q", "--",
+                                 SHARED_CREDENTIAL.as_posix()], check=False)
+        if result.returncode != 0:
+            raise ValueError("项目凭据路径未被 Git 忽略，请检查跟踪状态和忽略规则：" + str(target))
+    credential = source.read_bytes()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o600)
+    try:
+        with os.fdopen(fd, "wb") as output_file:
+            output_file.write(credential)
+    except OSError:
+        target.unlink()
+        raise
+
+
+def install(selected, roots, *, project_root=None, user_home=None, update=False, dry_run=False):
     plans = []
     for selection in selected:
         skill, server_rule = SKILLS[selection]
         source = (SKILLS_ROOT / skill).resolve()
         files = package_files(source, server_rule)
+        project_config = None
+        if project_root is not None:
+            config = (source / CONFIG_FILE).read_bytes()
+            if config.count(HOME_CREDENTIAL_SETTING) != 1:
+                raise ValueError("Skill 源包的默认凭据配置无效：" + str(source / CONFIG_FILE))
+            project_config = config.replace(HOME_CREDENTIAL_SETTING, PROJECT_CREDENTIAL_SETTING)
         files_without_codex_metadata = [relative for relative in files if relative != CODEX_METADATA]
         for tool, root in roots.items():
             target = root / skill
             tool_files = files if tool == "codex" else files_without_codex_metadata
-            changes = plan_copies(source, target, tool_files, update)
-            plans.append((tool, source, target, len(tool_files), changes))
+            changes = plan_copies(source, target, tool_files, update, project_config)
+            plans.append((tool, source, target, len(tool_files), changes, project_config))
 
     summary = {"status": "planned" if dry_run else "ok", "installations": []}
     if project_root is not None:
+        source_credential, target_credential, action = project_credential_plan(project_root, user_home)
         summary["gitignore"] = update_project_gitignore(project_root, dry_run)
-    for tool, source, target, count, changes in plans:
+        summary["credential"] = {"path": str(target_credential), "action": action}
+        if action == "copy" and not dry_run:
+            copy_project_credential(source_credential, target_credential, project_root)
+    for tool, source, target, count, changes, project_config in plans:
         if not dry_run:
             for relative, action in changes:
                 destination = target / relative
                 destination.parent.mkdir(parents=True, exist_ok=True)
-                if action == "add":
+                if relative == CONFIG_FILE and project_config is not None:
+                    if destination.is_symlink():
+                        raise ValueError("目标文件类型冲突：" + str(destination))
+                    with destination.open("xb" if action == "add" else "wb") as output_file:
+                        output_file.write(project_config)
+                elif action == "add":
                     with (source / relative).open("rb") as input_file, destination.open("xb") as output_file:
                         shutil.copyfileobj(input_file, output_file)
                     shutil.copystat(source / relative, destination)
@@ -154,7 +217,7 @@ def main(argv=None):
     parser.add_argument("--scope", choices=["user", "project"], default="project", help="默认项目级安装，用户级安装使用 user")
     parser.add_argument("--project-root", help="项目级安装目标目录，必填")
     parser.add_argument("--codex-layout", choices=["agents", "codex"], default="agents")
-    parser.add_argument("--user-home", help="指定用户目录，用于迁移或隔离验证")
+    parser.add_argument("--user-home", help="指定用户目录，用于用户级目标或项目凭据来源")
     parser.add_argument("--update", action="store_true", help="允许覆盖本包内的同名文件，保留目标目录中的额外文件")
     parser.add_argument("--dry-run", action="store_true", help="仅检查并列出文件和 Git 忽略规则的变更")
     args = parser.parse_args(argv)
@@ -162,7 +225,8 @@ def main(argv=None):
         project_root = resolve_project_root(args.project_root) if args.scope == "project" else None
         roots = tool_roots(args.tool, project_root, args.codex_layout, args.user_home)
         selected = SKILLS if args.skill == "all" else (args.skill,)
-        summary = install(selected, roots, project_root=project_root, update=args.update, dry_run=args.dry_run)
+        summary = install(selected, roots, project_root=project_root, user_home=args.user_home,
+                          update=args.update, dry_run=args.dry_run)
         print(json.dumps(summary, ensure_ascii=False))
         return 0
     except (OSError, ValueError) as error:

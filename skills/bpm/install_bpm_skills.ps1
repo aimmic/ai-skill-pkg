@@ -26,7 +26,12 @@ $skillPackages = [ordered]@{
     export = @{ Name = 'bpm-export-xml'; ServerRule = 'assets/R_S001_BExportXml.java' }
     import = @{ Name = 'bpm-import-xml'; ServerRule = 'assets/R_S001_BImportXml.java' }
 }
-$backupIgnoreRules = @('**/aicoding/**/.bpm-export/', '**/aicoding/**/.bpm-import/')
+$configFile = 'config/config.json'
+$sharedCredential = '.config/bpm/credentials.json'
+$homeCredentialSetting = '"credentials_file": "~/.config/bpm/credentials.json"'
+# 安装后的配置位于 <项目>/<工具>/skills/<Skill>/config/config.json。
+$projectCredentialSetting = '"credentials_file": "../../../../.config/bpm/credentials.json"'
+$projectIgnoreRules = @('**/aicoding/**/.bpm-export/', '**/aicoding/**/.bpm-import/', "/$sharedCredential")
 $pathComparison = if ([IO.Path]::DirectorySeparatorChar -eq '\') { 'OrdinalIgnoreCase' } else { 'Ordinal' }
 
 function Resolve-InstallPath([string]$Path) {
@@ -113,7 +118,8 @@ function Get-ContentHash([string]$Path) {
     }
 }
 
-function Get-CopyPlan([string]$Source, [string]$Destination, [string[]]$Files, [bool]$AllowUpdate) {
+function Get-CopyPlan([string]$Source, [string]$Destination, [string[]]$Files, [bool]$AllowUpdate,
+                      [byte[]]$ProjectConfig) {
     if ((Test-AtOrBelow $Source $Destination) -or (Test-AtOrBelow $Destination $Source)) {
         throw "目标目录不能与源目录重叠：$Destination"
     }
@@ -125,7 +131,14 @@ function Get-CopyPlan([string]$Source, [string]$Destination, [string[]]$Files, [
         $entry = Get-OrdinaryFile $targetPath
         if ($null -eq $entry) {
             @{ path = $relativePath; action = 'add' }
-        } elseif ((Get-ContentHash $sourcePath) -cne (Get-ContentHash $targetPath)) {
+            continue
+        }
+        $matches = if ($relativePath -ceq $configFile -and $null -ne $ProjectConfig) {
+            [Convert]::ToBase64String([IO.File]::ReadAllBytes($targetPath)) -ceq [Convert]::ToBase64String($ProjectConfig)
+        } else {
+            (Get-ContentHash $sourcePath) -ceq (Get-ContentHash $targetPath)
+        }
+        if (-not $matches) {
             if (-not $AllowUpdate) {
                 throw "目标已有不同内容，需显式指定 -Update：$targetPath"
             }
@@ -143,7 +156,7 @@ function Get-IgnorePlan([string]$Root) {
     }
     $existingText = [Text.Encoding]::UTF8.GetString($existingBytes).TrimStart([char]0xFEFF)
     $existingLines = $existingText -split '\r\n|\n|\r'
-    $missingRules = @($backupIgnoreRules | Where-Object { $existingLines -cnotcontains $_ })
+    $missingRules = @($projectIgnoreRules | Where-Object { $existingLines -cnotcontains $_ })
     return @{
         Path = $path
         Exists = $null -ne $ignoreFile
@@ -173,6 +186,50 @@ function Write-IgnoreRules($Plan) {
         }
     } finally {
         [IO.File]::Delete($tempPath)
+    }
+}
+
+function Get-ProjectCredentialPlan([string]$Root, [string]$SourceHome) {
+    $source = Join-Path $SourceHome $sharedCredential
+    $target = Join-Path $Root $sharedCredential
+    Assert-OrdinaryDirectory ([IO.Path]::GetDirectoryName($target))
+    $action = if ($null -ne (Get-OrdinaryFile $target)) {
+        'preserve'
+    } elseif ([IO.File]::Exists($source)) {
+        'copy'
+    } else {
+        'missing'
+    }
+    return @{ Source = $source; Path = $target; Action = $action }
+}
+
+function Copy-ProjectCredential($Plan, [string]$Root) {
+    for ($directory = [IO.DirectoryInfo]::new($Root); $null -ne $directory; $directory = $directory.Parent) {
+        if ($null -ne (Get-PathEntry (Join-Path $directory.FullName '.git'))) {
+            $gitCommand = Get-Command git -CommandType Application -ErrorAction Stop | Select-Object -First 1
+            & $gitCommand.Source -C $Root check-ignore -q -- $sharedCredential
+            if ($LASTEXITCODE -ne 0) {
+                throw "项目凭据路径未被 Git 忽略，请检查跟踪状态和忽略规则：$($Plan.Path)"
+            }
+            break
+        }
+    }
+    $credential = [IO.File]::ReadAllBytes($Plan.Source)
+    $parent = [IO.Path]::GetDirectoryName($Plan.Path)
+    Assert-OrdinaryDirectory $parent
+    $null = [IO.Directory]::CreateDirectory($parent)
+    $stream = [IO.File]::Open($Plan.Path, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::None)
+    try {
+        if ([IO.Path]::DirectorySeparatorChar -eq '/') {
+            & chmod 600 -- $Plan.Path
+            if ($LASTEXITCODE -ne 0) { throw "无法限制项目凭据文件的访问权限：$($Plan.Path)" }
+        }
+        $stream.Write($credential, 0, $credential.Length)
+        $stream.Dispose()
+    } catch {
+        $stream.Dispose()
+        [IO.File]::Delete($Plan.Path)
+        throw
     }
 }
 
@@ -211,12 +268,22 @@ try {
         if ($files -cnotcontains 'SKILL.md') {
             throw "Skill 源包不完整，缺少 SKILL.md：$source"
         }
+        $projectConfig = $null
+        if ($Scope -eq 'project') {
+            $sourceConfig = Join-Path $source $configFile
+            $text = [Text.Encoding]::UTF8.GetString([IO.File]::ReadAllBytes($sourceConfig))
+            if ([regex]::Matches($text, [regex]::Escape($homeCredentialSetting)).Count -ne 1) {
+                throw "Skill 源包的默认凭据配置无效：$sourceConfig"
+            }
+            $projectConfig = [Text.Encoding]::UTF8.GetBytes($text.Replace($homeCredentialSetting, $projectCredentialSetting))
+        }
         foreach ($targetTool in $selectedTools) {
             $target = Join-Path $toolRoots[$targetTool] $package.Name
             $toolFiles = @($files | Where-Object { $targetTool -eq 'codex' -or $_ -cne 'agents/openai.yaml' })
-            $changes = @(Get-CopyPlan $source $target $toolFiles $Update.IsPresent)
+            $changes = @(Get-CopyPlan $source $target $toolFiles $Update.IsPresent $projectConfig)
             @{
                 Source = $source
+                ProjectConfig = $projectConfig
                 Result = [ordered]@{
                     tool = $targetTool
                     skill = $package.Name
@@ -233,10 +300,14 @@ try {
         installations = @($plans | ForEach-Object { $_.Result })
     }
     if ($Scope -eq 'project') {
+        $credentialHome = if ($UserHome) { Resolve-InstallPath $UserHome } else { Resolve-InstallPath $HOME }
+        $credentialPlan = Get-ProjectCredentialPlan $installRoot $credentialHome
         $ignorePlan = Get-IgnorePlan $installRoot
         $summary['gitignore'] = @{ path = $ignorePlan.Path; rules = $ignorePlan.Rules }
-        if (-not $DryRun -and $ignorePlan.Rules.Count -gt 0) {
-            Write-IgnoreRules $ignorePlan
+        $summary['credential'] = @{ path = $credentialPlan.Path; action = $credentialPlan.Action }
+        if (-not $DryRun) {
+            if ($ignorePlan.Rules.Count -gt 0) { Write-IgnoreRules $ignorePlan }
+            if ($credentialPlan.Action -eq 'copy') { Copy-ProjectCredential $credentialPlan $installRoot }
         }
     }
     if (-not $DryRun) {
@@ -249,7 +320,17 @@ try {
                     $null = Get-OrdinaryFile $destinationPath
                 }
                 $null = [IO.Directory]::CreateDirectory($parentPath)
-                [IO.File]::Copy((Join-Path $plan.Source $change.path), $destinationPath, ($change.action -eq 'update'))
+                if ($change.path -ceq $configFile -and $null -ne $plan.ProjectConfig) {
+                    $mode = if ($change.action -eq 'update') { [IO.FileMode]::Create } else { [IO.FileMode]::CreateNew }
+                    $stream = [IO.File]::Open($destinationPath, $mode, [IO.FileAccess]::Write)
+                    try {
+                        $stream.Write($plan.ProjectConfig, 0, $plan.ProjectConfig.Length)
+                    } finally {
+                        $stream.Dispose()
+                    }
+                } else {
+                    [IO.File]::Copy((Join-Path $plan.Source $change.path), $destinationPath, ($change.action -eq 'update'))
+                }
             }
         }
     }

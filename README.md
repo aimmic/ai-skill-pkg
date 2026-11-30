@@ -40,7 +40,7 @@ python3 skills/bpm/install_bpm_skills.py --scope user --codex-layout agents
 
 #### 安装到指定项目
 
-将示例路径换成实际 BPM 项目根目录。在命令末尾加 `--dry-run` 可以先预览。项目级安装会为项目根目录的 `.gitignore` 补齐 `aicoding` 下的备份目录规则。
+将示例路径换成实际 BPM 项目根目录。在命令末尾加 `--dry-run` 可以先预览。项目级安装会为项目根目录的 `.gitignore` 补齐备份目录和项目凭据的忽略规则。
 
 **Windows（PowerShell）**
 
@@ -63,7 +63,7 @@ python3 skills/bpm/install_bpm_skills.py --scope project --project-root "$HOME/w
 | `--scope` | 可选 `project`、`user`，默认为项目级。 |
 | `--project-root <目录>` | 项目级安装必填。 |
 | `--codex-layout` | 可选 `agents`、`codex`，默认使用 `agents`。对应目录见下表。 |
-| `--user-home <目录>` | 用户级安装时使用指定目录作为用户主目录。指定后直接按该目录确定目标，不读取 `CODEX_HOME`。 |
+| `--user-home <目录>` | 用户级安装使用指定目录作为安装目标的主目录。项目级安装使用该目录查找共享凭据。 |
 | `--dry-run` | 预览待新增或更新的文件，以及项目级安装需补齐的忽略规则。 |
 | `--update` | 允许覆盖内容不同的同名文件，保留目标中的额外文件和已有认证文件。 |
 
@@ -112,7 +112,7 @@ pwsh -NoProfile -File ./skills/bpm/install_bpm_skills.ps1 -ProjectRoot "$HOME/wo
 | `-Scope` | 可选 `project`、`user`，默认安装到项目目录。 |
 | `-ProjectRoot <目录>` | 项目级安装必填。 |
 | `-CodexLayout` | 默认 `agents`，使用 `.codex/skills` 时指定 `-CodexLayout codex`。用户级 `codex` 布局支持 `CODEX_HOME`。 |
-| `-UserHome <目录>` | 为用户级安装指定用户主目录。指定后，以此目录为准。 |
+| `-UserHome <目录>` | 指定用户级安装的主目录，或项目级安装的共享凭据来源。 |
 | `-DryRun` | 仅预览文件和 `.gitignore` 的变更。 |
 | `-Update` | 允许覆盖内容不同的同名文件，保留已配置的认证文件和目标目录中的额外文件。 |
 
@@ -153,6 +153,7 @@ Windows 和 Linux 都可以通过文件管理器或终端操作。
    ```gitignore
    **/aicoding/**/.bpm-export/
    **/aicoding/**/.bpm-import/
+   /.config/bpm/credentials.json
    ```
 
 5. 手动更新时，从新版本源码复制上述文件。覆盖已有文件前先检查差异，保留已有的认证文件和自定义配置。
@@ -160,7 +161,7 @@ Windows 和 Linux 都可以通过文件管理器或终端操作。
 ## 配置和调用
 
 1. 将各 Skill 的 `config/config.example.json` 复制到 `~/.config/<Skill名>/config.json`，把 `base_url` 改为自己的 BPM 应用地址。也可以通过 `--config` 指定本机配置文件。
-2. WebService 模式下，将 `config/credentials.example.json` 复制到生效配置同目录的 `credentials.json`，填写本机凭据。HTTP 模式的认证设置见各 Skill 的配置说明。
+2. WebService 模式下，用户级安装默认使用 `~/.config/bpm/credentials.json`。项目级安装将两个 Skill 指向项目根目录下的 `.config/bpm/credentials.json`，首次从用户目录复制凭据，后续安装和更新保留已有的项目凭据。若源文件不存在，安装完成后可按 `config/credentials.example.json` 在项目中配置凭据。自定义配置通过 `credentials_file` 指定实际路径。HTTP 模式的认证设置见各 Skill 的配置说明。
 3. 如果 BPM 服务端尚未部署相应规则，从仓库的 `skills/bpm/<Skill名>/assets/` 获取 Java 规则源码，并按部署说明在目标 BPM 环境部署。
 4. 在 Codex 中显式使用 `$bpm-export-xml` 或 `$bpm-import-xml`。在 Cursor、Claude Code 中使用对应的 `/bpm-export-xml` 或 `/bpm-import-xml`。导入时先执行预览，再确认是否写入。
 

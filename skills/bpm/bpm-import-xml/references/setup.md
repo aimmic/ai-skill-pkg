@@ -47,7 +47,7 @@ Python 3.9+ 标准库，无第三方客户端依赖。配置优先级：
 
 主要字段：`base_url`、`rule`、`transport`、`webservice_url`、`credentials_file`、`cookie_file`、`input_base_dir`、`verify_ssl`、`ca_file`、`timeout`、`max_mb`。兼容导出配置中的 `output_base_dir`（未指定 `input_base_dir` 时用于查找输入）、`project_root` 和环境头配置。
 
-随包配置的 `credentials_file` 和 `cookie_file` 使用相对路径，分别指向生效的 `config.json` 同目录下的 `credentials.json` 和 `cookie.txt`。使用项目配置时，在项目导入 Skill 的 `config` 目录放置认证文件。使用安装副本的配置时，在安装副本的 `config` 目录放置认证文件。旧的自定义配置如仍指向导出目录，可将这两个字段改为相对文件名，并在该配置所在目录单独准备认证文件。
+随包配置的 `credentials_file` 默认指向 `~/.config/bpm/credentials.json`。项目级安装器将安装配置指向项目根目录下的 `.config/bpm/credentials.json`，并在项目文件缺失时从用户目录复制。更新保留已有的项目凭据，用户目录没有凭据时可在项目中按示例自行配置。自定义配置可通过 `credentials_file` 指定实际路径。`cookie_file` 默认指向生效的 `config.json` 同目录下的 `cookie.txt`。
 
 默认 WebService 使用 `credentials.json`。从 `config/credentials.example.json` 创建本地文件，只填写三个非空字符串 `sysid`、`syspwd`、`userid`。可用 `--credentials-file` 覆盖路径。HTTP 模式使用的 `cookie.txt` 以 UTF-8 保存 Cookie 请求头的值。
 
@@ -208,6 +208,7 @@ pwsh -NoProfile -File ./skills/bpm/install_bpm_skills.ps1 -Skill import -Project
 ```gitignore
 **/aicoding/**/.bpm-export/
 **/aicoding/**/.bpm-import/
+/.config/bpm/credentials.json
 ```
 
 安装后，在 Codex 中使用 `$bpm-import-xml`，在 Cursor 或 Claude Code 中使用 `/bpm-import-xml`。Codex 通过 `policy.allow_implicit_invocation: false` 关闭隐式调用，Cursor 和 Claude Code 使用 `disable-model-invocation: true`。

@@ -12,7 +12,21 @@ disable-model-invocation: true
 
 表单、页面同时生成与 XML 同目录、同名的 `.html`：表单使用 `FORMBODY` 和 `JSHEADER`，页面使用 `PAGEBODY` 和 `JSHEADER`。正文原文放入 HTML 正文区块，`JSHEADER` 原文放入 `<script>` 区块；两部分使用 `BPM-EXPORT:字段名:BEGIN/END` 注释标记，开发时保留标记。读取 XML 字段值，不再对内容做 HTML 实体解码，不格式化或改写字段文本。规则对象只保存 XML。
 
-## 执行
+## 快速导出
+
+显式调用已提供对象编号时，直接在当前项目中执行一次脚本。使用本 `SKILL.md` 所在目录下脚本的绝对路径，并把用户给的编号作为单独的参数传入。脚本会自行读取配置和凭据、请求 BPM、校验响应、备份旧文件并保存结果。
+
+```powershell
+python "<本 Skill 绝对目录>/scripts/export_xml.py" --target-num "<对象编号>"
+```
+
+按 ID 导出时，将 `--target-num` 换成 `--id "<记录 ID>" --target-type form|page|rule`，类型取其中一个。参数不足时只补齐缺失项。
+
+脚本退出码为 `0` 且返回 `status: ok` 时，直接根据 `records`、`files` 和 `warnings` 汇报。常规调用按这一步完成。额外的配置检查、文件读取、SHA-256 复算和结果对比在排错或用户明确要求时执行。失败时使用脚本返回的脱敏信息排查，权限受限时走工具授权流程。
+
+## 进阶参数与排查
+
+下列细节供指定配置、覆盖参数或处理失败时使用。
 
 1. 确定 BPM 应用根地址和目标参数。有对象编号时使用 `--target-num`，忽略 `--id` 和 `--target-type`；没有编号时必须同时使用 `--id` 和 `--target-type`。不要猜测编号或记录 ID。
 
@@ -24,7 +38,7 @@ disable-model-invocation: true
 
 按编号查询时，同编号记录按 `WF_LASTMODIFIED` 降序取最新一条，空时间排在最后；时间相同时按 `WF_ORUNID` 降序确定一条。按 ID 和类型查询时取该 ID 对应的记录。没有找到对象时报错。接口每次返回一条记录，不再接受列表编号或多个 ID。
 
-2. 显式 `--config` 优先；否则依次查找 `~/.config/bpm-export-xml/config.json`、`项目根目录/skills/bpm-export-xml/config/config.json`、本 Skill 目录的 `config/config.json`，使用第一个存在的配置。调用方式 `transport` 默认为 `webservice`。独立凭据文件为项目的 `skills/bpm-export-xml/config/credentials.json`，包含非空 `sysid`、`syspwd`、`userid`；路径可由 `credentials_file` 或 `--credentials-file` 指定。凭据缺失或错误时停止，不自动改用 Cookie。不要要求用户在聊天中发送凭据，不读取浏览器凭据数据库，不输出凭据。首次配置、服务端部署和详细契约见 [配置与部署](references/setup.md)。
+2. 显式 `--config` 优先；否则依次查找 `~/.config/bpm-export-xml/config.json`、`项目根目录/skills/bpm-export-xml/config/config.json`、本 Skill 目录的 `config/config.json`，使用第一个存在的配置。调用方式 `transport` 默认为 `webservice`。WebService 凭据文件包含非空 `sysid`、`syspwd`、`userid`，路径由生效配置的 `credentials_file` 或 `--credentials-file` 指定。项目级安装默认共用项目根目录下的 `.config/bpm/credentials.json`，用户级安装默认共用 `~/.config/bpm/credentials.json`。凭据缺失或错误时停止，不自动改用 Cookie。不要要求用户在聊天中发送凭据，不读取浏览器凭据数据库，不输出凭据。首次配置、服务端部署和详细契约见 [配置与部署](references/setup.md)。
 
 WebService 使用 `<base_url>/WF_RunRulePort`，可通过 `webservice_url` 或 `--webservice-url` 指定服务端点，不填 `?wsdl` 查询地址。仅发送接口凭据，不读取或携带 HTTP 模式的 Cookie、Authorization、自定义环境请求头。显式 `--transport http` 可切换原调用方式，读取 `BPM_EXPORT_COOKIE`、`BPM_EXPORT_AUTHORIZATION` 或配置的 Cookie 文件。随包配置的 `cookie_file` 指向生效配置同目录的 `cookie.txt`。
 
@@ -32,14 +46,7 @@ HTTP 调用模式先使用配置地址或 `--base-url` 指定的协议；若连�
 
 随包配置的 `verify_ssl` 默认为 `false`。使用 HTTPS 时，默认跳过证书和域名校验。可设置 `verify_ssl: true` 或使用 `--verify-tls` 开启校验。内部 CA 环境使用配置 `ca_file` 或 `--ca-file` 指定可信 CA 的 PEM 文件，同时开启校验；配置内相对路径按配置文件目录解析。`--insecure` 可在本次请求跳过校验，覆盖 `verify_ssl: true`，但不能与非空 CA 文件同时使用。脚本仅设置本次请求的 SSL 上下文，`warnings` 会标识实际跳过校验的 HTTPS 请求。证书处理与登录状态是两个独立问题；出现 302 时检查登录会话和地址，不自动跟随门户跳转、转发凭据或改为匿名访问。
 
-3. 定位本 `SKILL.md` 所在目录，使用其绝对路径运行 `scripts/export_xml.py`。Python 需要 3.9 或以上，不需要第三方依赖。Windows 使用 `python`，其他系统使用可用的 Python 3。
-
-```text
-python "<本 Skill 绝对目录>/scripts/export_xml.py" --target-num F_S001_A001
-python "<本 Skill 绝对目录>/scripts/export_xml.py" --target-num P_Demo_MainPage
-python "<本 Skill 绝对目录>/scripts/export_xml.py" --target-num R_S001_BExportXml
-python "<本 Skill 绝对目录>/scripts/export_xml.py" --id "记录ID" --target-type rule
-```
+3. Windows 使用 `python`，其他系统使用可用的 Python 3。Python 需为 3.9 或以上，无第三方依赖。
 
 WebService 的 `rulenum` 指向导出规则，`params` 为包含 `target_num` 或 ID + 类型的 JSON 字符串；执行用户与系统接口凭据从独立文件读取。HTTP 模式的 URL 参数 `wf_num=R_S001_BExportXml` 用于平台执行导出规则，POST 表单的 `target_num` 是目标对象编号。`--rule` 仅用于指定执行导出的规则编号，不能代替 `--target-num`。未指定目标时不会默认导出规则自身。
 

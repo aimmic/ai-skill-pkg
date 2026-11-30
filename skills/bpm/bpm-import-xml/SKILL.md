@@ -35,7 +35,7 @@ python "<Skill目录>/scripts/import_xml.py" --target-num P_Demo_MainPage --tran
 
 配置优先级：显式 `--config`，否则 `~/.config/bpm-import-xml/config.json`、`项目/skills/bpm-import-xml/config/config.json`、本 Skill 的 `config/config.json`，取第一份，不合并。服务端首次注册、配置字段、事务与部署约束见 [配置与部署](references/setup.md)。
 
-随包配置从生效的 `config.json` 同目录读取认证文件。WebService 使用 `credentials.json`，包含 `sysid`、`syspwd`、`userid`，凭据缺失或错误时停止。按 [配置与部署](references/setup.md#配置) 在本地填写。不要在聊天中索要或显示凭据，不读浏览器凭据数据库。
+WebService 按生效配置的 `credentials_file` 或 `--credentials-file` 读取凭据。项目级安装默认共用项目根目录下的 `.config/bpm/credentials.json`，用户级安装默认共用 `~/.config/bpm/credentials.json`。凭据包含 `sysid`、`syspwd`、`userid`，缺失或错误时停止。按 [配置与部署](references/setup.md#配置) 在本地填写。不要在聊天中索要或显示凭据，不读浏览器凭据数据库。
 
 `--transport http` 默认使用同目录的 `cookie.txt`。如需使用 `BPM_IMPORT_COOKIE`，从生效配置移除 `cookie_file`。所有请求固定使用配置的地址和协议，写入最多发送一次，重定向直接报错。随包配置的 `verify_ssl` 默认为 `false`。使用 HTTPS 时，默认跳过证书和域名校验。可设置 `verify_ssl: true`，或使用 `--verify-tls` 或 `--ca-file` 开启校验。
 
