@@ -27,6 +27,8 @@ $skillPackages = [ordered]@{
     import = @{ Name = 'bpm-import-xml'; ServerRule = 'assets/R_S001_BImportXml.java' }
 }
 $configFile = 'config/config.json'
+$transportFile = 'scripts/bpm_transport.py'
+$sharedTransport = Join-Path $PSScriptRoot 'shared/bpm_transport.py'
 $sharedCredential = '.config/bpm/credentials.json'
 $homeCredentialSetting = '"credentials_file": "~/.config/bpm/credentials.json"'
 # 安装后的配置位于 <项目>/<工具>/skills/<Skill>/config/config.json。
@@ -90,7 +92,7 @@ function Get-SkillFiles([string]$Directory, [string]$ServerRule, [string]$Prefix
     foreach ($entry in Get-ChildItem -LiteralPath $Directory -Force) {
         $relativePath = $Prefix + $entry.Name
         if ($entry.Name -ceq '__pycache__' -or $entry.Extension -ceq '.pyc' -or
-            $relativePath -in @('config/credentials.json', 'config/cookie.txt', $ServerRule)) {
+            $relativePath -in @('config/credentials.json', 'config/cookie.txt', $ServerRule, $transportFile)) {
             continue
         }
         if (Test-Link $entry) {
@@ -118,6 +120,13 @@ function Get-ContentHash([string]$Path) {
     }
 }
 
+function Get-PackageSourcePath([string]$Source, [string]$RelativePath) {
+    if ($RelativePath -ceq $transportFile) {
+        return $sharedTransport
+    }
+    return (Join-Path $Source $RelativePath)
+}
+
 function Get-CopyPlan([string]$Source, [string]$Destination, [string[]]$Files, [bool]$AllowUpdate,
                       [byte[]]$ProjectConfig) {
     if ((Test-AtOrBelow $Source $Destination) -or (Test-AtOrBelow $Destination $Source)) {
@@ -126,7 +135,7 @@ function Get-CopyPlan([string]$Source, [string]$Destination, [string[]]$Files, [
     Assert-OrdinaryDirectory $Destination
     foreach ($relativePath in $Files) {
         $targetPath = Join-Path $Destination $relativePath
-        $sourcePath = Join-Path $Source $relativePath
+        $sourcePath = Get-PackageSourcePath $Source $relativePath
         Assert-OrdinaryDirectory ([IO.Path]::GetDirectoryName($targetPath))
         $entry = Get-OrdinaryFile $targetPath
         if ($null -eq $entry) {
@@ -257,6 +266,10 @@ try {
     $selectedSkills = if ($Skill -eq 'all') { $skillPackages.Keys } else { $Skill.ToLowerInvariant() }
     $selectedTools = if ($Tool -eq 'all') { $toolRoots.Keys } else { $Tool.ToLowerInvariant() }
 
+    Assert-OrdinaryDirectory ([IO.Path]::GetDirectoryName($sharedTransport))
+    if ($null -eq (Get-OrdinaryFile $sharedTransport)) {
+        throw "共享模块缺失：$sharedTransport"
+    }
     $plans = @(foreach ($selection in $selectedSkills) {
         $package = $skillPackages[$selection]
         $source = Join-Path $PSScriptRoot $package.Name
@@ -268,6 +281,7 @@ try {
         if ($files -cnotcontains 'SKILL.md') {
             throw "Skill 源包不完整，缺少 SKILL.md：$source"
         }
+        $files = @(($files + $transportFile) | Sort-Object)
         $projectConfig = $null
         if ($Scope -eq 'project') {
             $sourceConfig = Join-Path $source $configFile
@@ -329,7 +343,7 @@ try {
                         $stream.Dispose()
                     }
                 } else {
-                    [IO.File]::Copy((Join-Path $plan.Source $change.path), $destinationPath, ($change.action -eq 'update'))
+                    [IO.File]::Copy((Get-PackageSourcePath $plan.Source $change.path), $destinationPath, ($change.action -eq 'update'))
                 }
             }
         }

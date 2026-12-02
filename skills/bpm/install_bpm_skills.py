@@ -20,6 +20,8 @@ SKILLS = {
 EXCLUDED_FILES = {"config/credentials.json", "config/cookie.txt"}
 CODEX_METADATA = Path("agents/openai.yaml")
 CONFIG_FILE = Path("config/config.json")
+TRANSPORT_FILE = Path("scripts/bpm_transport.py")
+SHARED_TRANSPORT = SKILLS_ROOT / "shared" / TRANSPORT_FILE.name
 SHARED_CREDENTIAL = Path(".config/bpm/credentials.json")
 HOME_CREDENTIAL_SETTING = b'"credentials_file": "~/.config/bpm/credentials.json"'
 # Installed config is at <project>/<tool>/skills/<skill>/config/config.json.
@@ -52,20 +54,24 @@ def tool_roots(tool, project_root, codex_layout, user_home):
 
 
 def package_files(source, server_rule):
-    files = []
+    files = {}
     for path in source.rglob("*"):
         relative = path.relative_to(source)
-        if ("__pycache__" in relative.parts or path.suffix == ".pyc"
+        if (relative == TRANSPORT_FILE or "__pycache__" in relative.parts or path.suffix == ".pyc"
                 or relative.as_posix().casefold() in EXCLUDED_FILES):
             continue
         if path.is_symlink():
             raise ValueError("Skill 源包不应包含符号链接：" + str(path))
         if path.is_file():
-            files.append(relative)
+            files[relative] = path
     rule_path = Path("assets", server_rule)
     if Path("SKILL.md") not in files:
         raise ValueError("Skill 源包不完整：" + str(source))
-    return sorted(relative for relative in files if relative != rule_path)
+    files.pop(rule_path, None)
+    if SHARED_TRANSPORT.parent.is_symlink() or SHARED_TRANSPORT.is_symlink() or not SHARED_TRANSPORT.is_file():
+        raise ValueError("共享模块缺失或文件类型无效：" + str(SHARED_TRANSPORT))
+    files[TRANSPORT_FILE] = SHARED_TRANSPORT
+    return dict(sorted(files.items()))
 
 
 def plan_copies(source, target, files, update, project_config):
@@ -79,7 +85,7 @@ def plan_copies(source, target, files, update, project_config):
             raise ValueError("目标目录必须是普通目录：" + str(directory))
 
     changes = []
-    for relative in files:
+    for relative, source_file in files.items():
         destination = target / relative
         exists = destination.exists()
         if destination.is_symlink() or (exists and not destination.is_file()):
@@ -88,7 +94,7 @@ def plan_copies(source, target, files, update, project_config):
             changes.append((relative, "add"))
         elif destination.read_bytes() != (
             project_config if relative == CONFIG_FILE and project_config is not None
-            else (source / relative).read_bytes()
+            else source_file.read_bytes()
         ):
             if not update:
                 raise ValueError("目标已有不同内容，需显式 --update：" + str(destination))
@@ -165,12 +171,13 @@ def install(selected, roots, *, project_root=None, user_home=None, update=False,
             if config.count(HOME_CREDENTIAL_SETTING) != 1:
                 raise ValueError("Skill 源包的默认凭据配置无效：" + str(source / CONFIG_FILE))
             project_config = config.replace(HOME_CREDENTIAL_SETTING, PROJECT_CREDENTIAL_SETTING)
-        files_without_codex_metadata = [relative for relative in files if relative != CODEX_METADATA]
+        files_without_codex_metadata = {relative: path for relative, path in files.items()
+                                        if relative != CODEX_METADATA}
         for tool, root in roots.items():
             target = root / skill
             tool_files = files if tool == "codex" else files_without_codex_metadata
             changes = plan_copies(source, target, tool_files, update, project_config)
-            plans.append((tool, source, target, len(tool_files), changes, project_config))
+            plans.append((tool, target, tool_files, changes, project_config))
 
     summary = {"status": "planned" if dry_run else "ok", "installations": []}
     if project_root is not None:
@@ -179,10 +186,11 @@ def install(selected, roots, *, project_root=None, user_home=None, update=False,
         summary["credential"] = {"path": str(target_credential), "action": action}
         if action == "copy" and not dry_run:
             copy_project_credential(source_credential, target_credential, project_root)
-    for tool, source, target, count, changes, project_config in plans:
+    for tool, target, tool_files, changes, project_config in plans:
         if not dry_run:
             for relative, action in changes:
                 destination = target / relative
+                source_file = tool_files[relative]
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 if relative == CONFIG_FILE and project_config is not None:
                     if destination.is_symlink():
@@ -190,18 +198,18 @@ def install(selected, roots, *, project_root=None, user_home=None, update=False,
                     with destination.open("xb" if action == "add" else "wb") as output_file:
                         output_file.write(project_config)
                 elif action == "add":
-                    with (source / relative).open("rb") as input_file, destination.open("xb") as output_file:
+                    with source_file.open("rb") as input_file, destination.open("xb") as output_file:
                         shutil.copyfileobj(input_file, output_file)
-                    shutil.copystat(source / relative, destination)
+                    shutil.copystat(source_file, destination)
                 else:
                     if destination.is_symlink():
                         raise ValueError("目标文件类型冲突：" + str(destination))
-                    shutil.copy2(source / relative, destination)
+                    shutil.copy2(source_file, destination)
         summary["installations"].append({
             "tool": tool,
             "skill": target.name,
             "path": str(target),
-            "files": count,
+            "files": len(tool_files),
             "changes": [{"path": relative.as_posix(), "action": action} for relative, action in changes],
         })
     return summary

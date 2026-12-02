@@ -176,11 +176,13 @@ WebService 保存 SOAP return 中完整 XML 字符串的 UTF-8 字节，HTTP 保
 
 HTML 提供 UTF-8 声明和基本文档结构，正文保留原字段内容，脚本原文放入 `<script type="text/javascript">`。各字段由 `<!-- BPM-EXPORT:字段名:BEGIN -->` 和 `<!-- BPM-EXPORT:字段名:END -->` 包围；`JSHEADER` 标记包围整个 script 元素。开发时保留边界标记。XML 解析只进行一次实体解码，支持 CDATA，不再对结果做 HTML 解码或格式化。开发文件未补充 BPM 平台的运行环境和依赖。
 
-正文或 `JSHEADER` 字段不存在时报错，两个文件均不写入。字段存在但内容为空时允许生成。保存前检查 XML、HTML 两个目标和所需备份路径，再分别处理已有文件。写盘过程中失败时，`saved_files` 列出已成功保存的文件。若旧文件已移出而新文件写入失败，可从同目录的 `.bpm-export/` 找到旧文件。
+规则只保存 XML，`RuleCode` 用于导入时的版本比对。新版服务端将 CR 编码为 XML 字符引用，保留字段中的 CRLF。
 
-用户明确指定 XML 文件时支持 `--output <文件路径>`，跳过自动目录；表单和页面同时在指定 XML 旁生成同名 `.html`。响应大小默认限制 64 MiB，可用 `--max-mb` 调整，单次上限最多 1024 MiB。SOAP 外层响应（包含字符串转义开销）和解包后的 XML 都受此限制。
+正文或 `JSHEADER` 字段不存在时报错，两个文件均不写入。字段存在但内容为空时允许生成。保存前检查 XML 和开发文件目标和所需备份路径，再分别处理已有文件。写盘过程中失败时，`saved_files` 列出已成功保存的文件。若旧文件已移出而新文件写入失败，可从同目录的 `.bpm-export/` 找到旧文件。
 
-成功退出码为 0，标准输出为 JSON，包括 `transport`、`selection`、记录数和 `files`；表单、页面有两个文件，规则有一个文件，总记录数仍为 1。文件信息含绝对路径、字节数、SHA-256，自动目录模式还含应用和编号。顶层 `path` 和 `sha256` 对应 XML，`bytes` 为全部文件总字节数。失败退出码为 1（参数语法错误为 2），错误 JSON 写到标准错误，不输出响应正文。
+用户明确指定 XML 文件时支持 `--output <文件路径>`，跳过自动目录；表单、页面同时在指定 XML 旁生成同名 `.html`。响应大小默认限制 64 MiB，可用 `--max-mb` 调整，单次上限最多 1024 MiB。SOAP 外层响应（包含字符串转义开销）和解包后的 XML 都受此限制。
+
+成功退出码为 0，标准输出为 JSON，包括 `transport`、`selection`、记录数和 `files`；表单、页面各生成两个文件，规则生成一个 XML 文件，总记录数均为 1。文件信息含绝对路径、字节数、SHA-256，自动目录模式还含应用和编号。顶层 `path` 和 `sha256` 对应 XML，`bytes` 为全部文件总字节数。失败退出码为 1（参数语法错误为 2），错误 JSON 写到标准错误，不输出响应正文。
 
 ### 页面导出示例
 
@@ -205,9 +207,9 @@ aicoding/SparkPlatform/page/P_SparkPlatform_aiProjectMainContent/
 python "<导出 Skill 目录>/scripts/export_xml.py" --target-num P_SparkPlatform_aiProjectMainContent
 ```
 
-## HTML 回写与同步
+## 开发文件回写与同步
 
-开发完成后可显式使用独立的 [bpm-import-xml Skill](../../bpm-import-xml/SKILL.md)：表单正文回写 `FORMBODY`，页面正文回写 `PAGEBODY`，脚本回写 `JSHEADER`。导入 Skill 会预览差异、备份、检查版本并通过专用规则同步两个字段，其它设计配置保留服务器当前值；需先部署 `R_S001_BImportXml`。本导出 Skill 仍只导出，不执行回写或系统导入。
+开发完成后可显式使用独立的 [bpm-import-xml Skill](../../bpm-import-xml/SKILL.md)：表单正文回写 `FORMBODY`，页面正文回写 `PAGEBODY`，脚本回写 `JSHEADER`，规则从导入配置 `java_source_root` 指定的项目源码树读取 Java 文件并回写 `RuleCode`。导入 Skill 会预览差异、备份、检查版本并通过专用规则同步内容字段，其它设计配置保留服务器当前值；需先部署 `R_S001_BImportXml`。本导出 Skill 仍只导出，不执行回写或系统导入。
 
 ## 安装到三种工具
 
@@ -291,7 +293,7 @@ pwsh -NoProfile -File ./skills/bpm/install_bpm_skills.ps1 -Skill export -Project
 3. 打开第 2 步找到的源目录，把下列文件复制到新建的 `bpm-export-xml/` 子目录，并保留路径层级。复制后，入口文件位于 `<目标目录>/bpm-export-xml/SKILL.md`。
 
    - `SKILL.md`
-   - `scripts/` 目录下的所有 `.py` 文件，放到目标的 `scripts/` 中。
+   - 所选 Skill 的 `scripts/` 目录下的 `.py` 文件，以及 `skills/bpm/shared/bpm_transport.py`，一并放到目标的 `scripts/` 中。
    - `references/` 整个目录。
    - `config/` 中的 `config.json`、`config.example.json` 和 `credentials.example.json`，放到目标的 `config/` 中。
    - 安装到 Codex 时，额外复制 `agents/openai.yaml`，放到目标的 `agents/` 中。

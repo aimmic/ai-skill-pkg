@@ -10,7 +10,7 @@ disable-model-invocation: true
 
 使用本包的 Python 脚本请求 `R_S001_BExportXml`，默认通过 BPM WebService 调用，每次导出一个对象。提取 SOAP 返回的完整 XML 字符串并以 UTF-8 保存，不通过模型转录、重新序列化或 HTML 解码；兼容 HTTP 模式保存原始 XML 响应字节。
 
-表单、页面同时生成与 XML 同目录、同名的 `.html`：表单使用 `FORMBODY` 和 `JSHEADER`，页面使用 `PAGEBODY` 和 `JSHEADER`。正文原文放入 HTML 正文区块，`JSHEADER` 原文放入 `<script>` 区块；两部分使用 `BPM-EXPORT:字段名:BEGIN/END` 注释标记，开发时保留标记。读取 XML 字段值，不再对内容做 HTML 实体解码，不格式化或改写字段文本。规则对象只保存 XML。
+表单、页面同时生成与 XML 同目录、同名的 `.html`：表单使用 `FORMBODY` 和 `JSHEADER`，页面使用 `PAGEBODY` 和 `JSHEADER`。正文原文放入 HTML 正文区块，`JSHEADER` 原文放入 `<script>` 区块；两部分使用 `BPM-EXPORT:字段名:BEGIN/END` 注释标记，开发时保留标记。读取 XML 字段值，不再对内容做 HTML 实体解码，不格式化或改写字段文本。规则仅导出完整 XML，作为导入时的版本基线。
 
 ## 快速导出
 
@@ -54,16 +54,16 @@ WebService 的 `rulenum` 指向导出规则，`params` 为包含 `target_num` �
 
 从 XML 顶层字段生成 `根目录/WF_APPID/对象类型/对象编号/对象编号.xml`：对象类型目录根据来源表确定，表单使用 `form`，页面使用 `page`，规则使用 `rule`。表单编号取 `FORMNUMBER`，页面编号取 `PAGENUM`，规则编号取 `RULENUM`，字段名称不区分大小写。不要从记录 ID 或 XML 内嵌的 HTML 推测目录。目录信息缺失或非法时停止。
 
-`--output-dir` 可覆盖配置中的根目录，仍追加上述子目录。用户明确指定 XML 文件路径时使用 `--output`，表单、页面仍在该文件旁生成同名 `.html`。参数值须按当前 shell 正确引用，不把用户输入直接拼接成可执行代码。
+`--output-dir` 可覆盖配置中的根目录，仍追加上述子目录。用户明确指定 XML 文件路径时使用 `--output`，表单、页面同时在该 XML 旁生成同名 `.html`。参数值须按当前 shell 正确引用，不把用户输入直接拼接成可执行代码。
 
-4. 校验响应并检查全部目标后保存。表单或页面缺少正文或 `JSHEADER` 字段时报错，字段存在但值为空时允许生成。目标 XML 或 HTML 已存在时，先把旧文件移到同目录的 `.bpm-export/`，保留原文件名，直接替换同名备份，再写入新文件。首次导出时无需创建 `.bpm-export/`。网络或目标目录受工具权限限制时，使用当前工具的正常授权机制。
-5. 成功后根据脚本 `files` 报告 XML、HTML 的绝对路径、记录数和文件大小；顶层 `path` 和 `sha256` 始终对应 XML，`transport` 表示实际调用方式。失败时报告脚本的脱敏错误，不输出 SOAP 报文、凭据文件或响应正文；若 `saved_files` 非空，列出已保存文件。不得把 SOAP 外层、Fault、登录页面、JSON 错误或不完整响应保存成 XML，不擅自改用原 B019/B020 接口。
+4. 校验响应并检查全部目标后保存。表单或页面缺少正文或 `JSHEADER` 字段时报错，字段存在但值为空时允许生成。目标 XML 或开发文件已存在时，先把旧文件移到同目录的 `.bpm-export/`，保留原文件名，直接替换同名备份，再写入新文件。首次导出时无需创建 `.bpm-export/`。网络或目标目录受工具权限限制时，使用当前工具的正常授权机制。
+5. 成功后根据脚本 `files` 报告 XML 和开发文件的绝对路径、记录数和文件大小；顶层 `path` 和 `sha256` 始终对应 XML，`transport` 表示实际调用方式。失败时报告脚本的脱敏错误，不输出 SOAP 报文、凭据文件或响应正文；若 `saved_files` 非空，列出已保存文件。不得把 SOAP 外层、Fault、登录页面、JSON 错误或不完整响应保存成 XML，不擅自改用原 B019/B020 接口。
 
 ## 首次配置与部署
 
 首次使用、修改默认地址/目录、部署规则或在其它工具安装时，阅读 [配置与部署](references/setup.md)。部署所需的 Java 规则源码从 `ai-skill-pkg` 仓库取用，路径见上述说明。规则尚未部署时，明确说明此步骤尚未完成。
 
-HTML 两个区块回写并同步到系统请显式使用独立的 `bpm-import-xml` Skill，见 [HTML 回写与同步](references/setup.md#html-回写与同步)。当前 Skill 仅执行导出和生成开发文件。
+同步修改后的 HTML 或项目中的 Java 源码请显式使用独立的 `bpm-import-xml` Skill，见 [导入](references/setup.md#开发文件回写与同步)。当前 Skill 仅执行导出和生成开发文件。
 
 ## 工具调用
 
