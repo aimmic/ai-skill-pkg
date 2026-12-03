@@ -38,7 +38,7 @@ class SyncError(Exception):
 class RuleError(SyncError):
     MESSAGES = {
         'VERSION_CONFLICT': '服务器内容已变化，停止同步；请比较新版本。',
-        'FORBIDDEN': '执行用户没有设计同步权限，请配置规则 Roles。',
+        'FORBIDDEN': '导入规则拒绝请求，请检查执行身份及平台权限配置。',
         'POST_REQUIRED': '导入规则要求使用 POST。',
         'RECORD_NOT_FOUND': '服务器上不存在对应记录。',
         'AMBIGUOUS_TARGET': '服务器上有多个同编号对象，请用 --appid 指定应用。',

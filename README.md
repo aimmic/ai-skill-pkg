@@ -236,7 +236,7 @@ python "<导入 Skill 目录>/scripts/import_xml.py" "<Java 源码绝对路径>"
 
 导入成功后会按需更新规则 XML 基线。后续继续编辑项目中的 Java 源文件并直接执行 `--apply`，无需重复导出规则 XML。需要先人工查看差异时，单独执行 `--dry-run`。规则返回 `publish_required: true` 时，按 BPM 的发布流程更新并核对已编译类。
 
-部署新版服务端导入规则并配置设计角色。部署、权限和编译模式见[导入配置与部署](skills/bpm/bpm-import-xml/references/setup.md)。
+部署新版服务端导入规则。部署、权限和编译模式见[导入配置与部署](skills/bpm/bpm-import-xml/references/setup.md)。
 
 ## 批量导入页面、表单和规则
 

@@ -11,11 +11,11 @@ Skill 使用现有 `WF_RunRulePort`，不修改 `Action.java`、`web.xml` 或 We
 | 所属应用 | `S001` |
 | 规则类型 | 业务规则 / `2` |
 | Java 类 | `cn.linkey.rulelib.S001.R_S001_BImportXml` |
-| Roles | 初始化、Java 规则同步和直接 HTTP 调用均须设置有设计权限的角色 |
+| Roles | 可选，按平台访问控制策略配置 |
 
 从 `ai-skill-pkg` 仓库取用服务端源码 `skills/bpm/bpm-import-xml/assets/R_S001_BImportXml.java`。在设计器中粘贴、保存并编译，或部署编译类并使用平台对应配置；随后按既有流程刷新规则配置缓存。只增加 Java 源文件或安装 Skill 不代表线上规则已经部署。
 
-两种调用方式都要求非匿名身份。SOAP 由 `WF_RunRule` 认证接口凭据，并检查实际调用规则已配置的 `Roles`。`Roles` 留空时，平台不执行角色检查。初始化和 Java 规则同步（SOAP 和 HTTP）及直接 HTTP 同步页面或表单时，`R_S001_BImportXml` 要求配置 `Roles`，且执行用户属于其中至少一个角色。
+两种调用方式都要求非匿名身份。SOAP 由 `WF_RunRule` 认证接口凭据，并在规则配置了 `Roles` 时检查执行用户的角色。`R_S001_BImportXml` 本身无需配置 `Roles`。
 
 确认新部署的规则时可用 `--dry-run` 预览。用户明确要求同步具体对象时直接执行 `--apply`，由脚本完成提交前的预检。
 
