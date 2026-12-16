@@ -2,14 +2,18 @@
 """Fetch standard BPM XML and save it locally; Python 3.9+, standard library only."""
 
 import argparse
+from contextlib import contextmanager
 import hashlib
 from http.client import HTTPException
 import json
 import os
 from pathlib import Path
+import queue
 import re
 import ssl
 import sys
+import threading
+import time
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urlsplit, urlunsplit
 import xml.etree.ElementTree as ET
@@ -57,21 +61,87 @@ def target_kind(selection):
     return selection["target_type"]
 
 
-def fetch_xml(url, selection, headers, timeout, max_bytes, tls_context=None, soap_payload=None):
+def log_timing(phase, status, elapsed=None):
+    event = {"event": "timing", "phase": phase, "status": status}
+    if elapsed is not None:
+        event["seconds"] = round(elapsed, 3)
+    print(json.dumps(event, ensure_ascii=False), file=sys.stderr, flush=True)
+
+
+@contextmanager
+def timed(phase, report=log_timing):
+    started = time.perf_counter()
+    report(phase, "start")
+    try:
+        yield
+    finally:
+        report(phase, "end", time.perf_counter() - started)
+
+
+def run_with_deadline(callback, timeout):
+    events = queue.Queue()
+    started = time.perf_counter()
+    deadline = started + timeout
+    phase = "network_request"
+
+    def report(*event):
+        events.put(("timing", event))
+
+    def run():
+        try:
+            result = callback(report, deadline)
+        except BaseException as error:
+            events.put(("error", error))
+        else:
+            events.put(("result", result))
+
+    # Only the main thread logs and saves files. The CLI can exit even if DNS is stuck.
+    log_timing("network_request", "start")
+    worker = threading.Thread(target=run, name="bpm-export-request", daemon=True)
+    worker.start()
+    status = "end"
+    try:
+        while True:
+            remaining = deadline - time.perf_counter()
+            try:
+                if remaining <= 0:
+                    raise queue.Empty
+                kind, value = events.get(timeout=min(remaining, threading.TIMEOUT_MAX))
+            except queue.Empty:
+                if time.perf_counter() < deadline:
+                    continue
+                status = "timeout"
+                raise ExportError(f"请求超过 {timeout:g} 秒总时限（阶段：{phase}）。未保存文件。") from None
+            if kind == "result":
+                return value
+            if kind == "error":
+                raise value
+            phase = value[0]
+            log_timing(*value)
+    finally:
+        log_timing("network_request", status, time.perf_counter() - started)
+
+
+def fetch_xml(url, selection, headers, timeout, max_bytes, tls_context=None, soap_payload=None, *,
+              report=log_timing):
     # URL wf_num dispatches the exporter; POST target_num identifies the object to export.
     body = soap_payload if soap_payload is not None else urlencode(selection).encode("utf-8")
     request = post_request(url, body, headers)
     try:
-        with make_opener(tls_context).open(request, timeout=timeout) as response:
+        with timed("response_headers", report):
+            response = make_opener(tls_context).open(request, timeout=timeout)
+        with response:
             if response.status != 200:
                 raise ExportError("接口未返回 HTTP 200；未保存文件。")
-            data = read_xml_response(response, max_bytes)
+            with timed("response_read", report):
+                data = read_xml_response(response, max_bytes)
             return data, response.headers.get("X-BPM-Record-Count")
     except HTTPError as error:
         status = error.code
         if soap_payload is not None and status == 500:
             try:
-                fault_data = error.read(max_bytes + 1)
+                with timed("response_read", report):
+                    fault_data = error.read(max_bytes + 1)
             finally:
                 error.close()
             if len(fault_data) > max_bytes:
@@ -108,7 +178,7 @@ def fetch_xml(url, selection, headers, timeout, max_bytes, tls_context=None, soa
         raise ExportError("请求失败，请检查网络、证书、接口地址和超时设置。") from None
 
 
-def fetch_http_export(url, selection, headers, timeout, max_bytes, tls_context, warnings):
+def fetch_http_export(url, selection, headers, deadline, max_bytes, tls_context, warnings, report):
     parts = urlsplit(url)
     urls = [url]
     if parts.scheme in {"http", "https"}:
@@ -117,12 +187,17 @@ def fetch_http_export(url, selection, headers, timeout, max_bytes, tls_context, 
         urls.append(urlunsplit((alternate, parts.netloc, parts.path, parts.query, parts.fragment)))
     failures = []
     for candidate in urls:
+        remaining = deadline - time.perf_counter()
+        if remaining <= 0:
+            break
         scheme = urlsplit(candidate).scheme
         if scheme == "https" and tls_context is not None and tls_context.verify_mode == ssl.CERT_NONE:
             warnings.append("本次已跳过 HTTPS 证书和域名校验。")
         try:
-            data, count = fetch_xml(candidate, selection, headers, timeout, max_bytes, tls_context)
-            records = validate_xml(data, selection, count)
+            data, count = fetch_xml(candidate, selection, headers, remaining, max_bytes, tls_context,
+                                    report=report)
+            with timed("validate_response", report):
+                records = validate_xml(data, selection, count)
         except ExportError as error:
             if len(urls) == 1:
                 raise
@@ -308,7 +383,7 @@ def parser():
     tls.add_argument("--ca-file", help="受信任 CA 证书的 PEM 文件；优先于配置 ca_file")
     tls.add_argument("--insecure", action="store_true", help="本次跳过 HTTPS 证书和域名校验（默认行为），可覆盖 verify_ssl=true")
     tls.add_argument("--verify-tls", action="store_true", help="本次开启 HTTPS 证书和域名校验；也可配置 verify_ssl=true")
-    result.add_argument("--timeout", type=float, help="请求超时秒数，默认 60")
+    result.add_argument("--timeout", type=float, help="网络请求总时限（秒），默认 60；HTTP 协议切换共用时限")
     result.add_argument("--max-mb", type=float, help="响应上限 MiB，默认 64")
     # Keep existing invocations valid. All exports now back up existing files.
     result.add_argument("--overwrite", action="store_true", help=argparse.SUPPRESS)
@@ -322,8 +397,11 @@ def main(argv=None):
     args = parser().parse_args(argv)
     written = []
     warnings = []
+    total_started = time.perf_counter()
     try:
-        config, config_path = load_config(args.config or default_config(SKILL_DIR, args.project_root), explicit=bool(args.config))
+        with timed("load_config"):
+            config, config_path = load_config(
+                args.config or default_config(SKILL_DIR, args.project_root), explicit=bool(args.config))
         selection = select_target(args.target_num, args.id, args.target_type)
         rule = args.rule or config.get("rule", DEFAULT_RULE)
         transport = args.transport or config.get("transport", "webservice")
@@ -336,14 +414,16 @@ def main(argv=None):
             target = explicit_target(args)
             if target_kind(selection) in BODY_FIELDS:
                 check_target(target.with_suffix(".html"), suffix=".html")
-        payload = None
-        if transport == "webservice":
-            credentials = load_credentials(args.credentials_file, config, config_path, args.project_root, skill_dir=SKILL_DIR)
-            payload = soap_request(rule, selection, credentials)
-            headers = {"Accept": "text/xml", "Content-Type": "text/xml; charset=UTF-8", "SOAPAction": '""'}
-        else:
-            headers = build_headers(config, args.cookie_file, config_path, env_prefix="BPM_EXPORT")
-        tls_context = build_tls_context(args.ca_file, config, config_path, args.insecure, args.verify_tls)
+        with timed("prepare_request"):
+            payload = None
+            if transport == "webservice":
+                credentials = load_credentials(
+                    args.credentials_file, config, config_path, args.project_root, skill_dir=SKILL_DIR)
+                payload = soap_request(rule, selection, credentials)
+                headers = {"Accept": "text/xml", "Content-Type": "text/xml; charset=UTF-8", "SOAPAction": '""'}
+            else:
+                headers = build_headers(config, args.cookie_file, config_path, env_prefix="BPM_EXPORT")
+            tls_context = build_tls_context(args.ca_file, config, config_path, args.insecure, args.verify_tls)
         if transport == "webservice" and urlsplit(url).scheme == "https" and tls_context.verify_mode == ssl.CERT_NONE:
             warnings.append("本次已跳过 HTTPS 证书和域名校验。")
         timeout = positive_number(args.timeout if args.timeout is not None else config.get("timeout", 60), "timeout")
@@ -354,20 +434,31 @@ def main(argv=None):
         if max_bytes < 1:
             raise ExportError("响应大小上限不能小于 1 字节。")
         if transport == "webservice":
-            data, expected_count = fetch_xml(url, selection, headers, timeout, max_bytes, tls_context, payload)
-            data = soap_result(data)
-            if len(data) > max_bytes:
-                raise ExportError("导出 XML 超过大小限制；未保存文件。")
-            records = validate_xml(data, selection, expected_count, require_count_header=False)
+            data, expected_count = run_with_deadline(
+                lambda report, deadline: fetch_xml(url, selection, headers, timeout, max_bytes,
+                                                   tls_context, payload, report=report),
+                timeout,
+            )
+            with timed("validate_response"):
+                data = soap_result(data)
+                if len(data) > max_bytes:
+                    raise ExportError("导出 XML 超过大小限制；未保存文件。")
+                records = validate_xml(data, selection, expected_count, require_count_header=False)
         else:
-            data, records = fetch_http_export(url, selection, headers, timeout, max_bytes, tls_context, warnings)
-        plan = build_output_plan(data, records, args, config, config_path)
-        for target, _, _ in plan:
-            backup_target(target)
-        for target, content, metadata in plan:
-            save_file(content, target)
-            written.append({"path": str(target), "bytes": len(content),
-                            "sha256": hashlib.sha256(content).hexdigest(), **metadata})
+            data, records = run_with_deadline(
+                lambda report, deadline: fetch_http_export(
+                    url, selection, headers, deadline, max_bytes, tls_context, warnings, report),
+                timeout,
+            )
+        with timed("build_output_plan"):
+            plan = build_output_plan(data, records, args, config, config_path)
+        with timed("save_files"):
+            for target, _, _ in plan:
+                backup_target(target)
+            for target, content, metadata in plan:
+                save_file(content, target)
+                written.append({"path": str(target), "bytes": len(content),
+                                "sha256": hashlib.sha256(content).hexdigest(), **metadata})
         summary = {"status": "ok", "records": len(records), "files": written,
                    "bytes": sum(item["bytes"] for item in written), "selection": selection, "rule": rule,
                    "transport": transport}
@@ -384,6 +475,8 @@ def main(argv=None):
         print(json.dumps({"status": "error", "message": "读取或保存失败，请检查文件权限、目标是否存在以及配置值。",
                           "saved_files": written, **({"warnings": warnings} if warnings else {})}, ensure_ascii=False), file=sys.stderr)
         return 1
+    finally:
+        log_timing("total", "end", time.perf_counter() - total_started)
 
 
 if __name__ == "__main__":

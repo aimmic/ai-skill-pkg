@@ -69,6 +69,9 @@ class FakeBatchClient(FakeClient):
         self.targets = {target.number: target for target in targets}
         self.requests = []
 
+    def start_object(self):
+        pass
+
     def request(self, params):
         self.requests.append(params.copy())
         return self.targets[params['target_num']].request(params)
@@ -108,6 +111,26 @@ class ImportTests(unittest.TestCase):
         code, result = self.call_cli('--target-num', self.number, '--dry-run', *options)
         self.assertEqual(code, 0, result)
         return Path(result['plan'])
+
+    def test_apply_timeout_preserves_backup_and_reports_unknown(self):
+        self.init()
+        self.write_html(pagebody='new body')
+        original = self.base.read_bytes()
+        request = self.backend.request
+
+        def timeout_after_read(params):
+            if params['action'] == 'apply':
+                raise cli.SyncError('本对象达到网络总时限。')
+            return request(params)
+
+        with patch.object(self.backend, 'request', side_effect=timeout_after_read) as send:
+            code, report = self.call_cli('--target-num', self.number, '--apply')
+        self.assertEqual(code, 1)
+        self.assertEqual(report['remote_status'], 'unknown')
+        self.assertEqual([call.args[0]['action'] for call in send.call_args_list], ['read', 'apply'])
+        self.assertEqual(report['request_id'], send.call_args.args[0]['request_id'])
+        self.assertTrue(report['saved_files'])
+        self.assertEqual(self.base.read_bytes(), original)
 
     def write_targets(self, *items):
         path = self.project / 'targets.json'

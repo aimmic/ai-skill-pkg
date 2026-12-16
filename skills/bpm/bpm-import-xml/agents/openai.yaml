@@ -1,6 +1,6 @@
 interface:
   display_name: "BPM XML 导入"
   short_description: "同步 BPM 页面、表单和 Java 规则的内容，支持预览、备份及版本校验"
-  default_prompt: "使用 $bpm-import-xml 预览指定页面、表单或 Java 规则的本地修改，按用户要求同步到 BPM 并回读验证。"
+  default_prompt: "直接执行 $bpm-import-xml。按用户要求选择一次预览或导入流程，不要先读取配置或发送探测请求。导入时由脚本完成预检、提交和核验。"
 policy:
   allow_implicit_invocation: false

@@ -1,7 +1,7 @@
 """Regressions for the shared BPM transport and standalone Skill packages."""
 
 from argparse import Namespace
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from email.message import Message
 from io import BytesIO, StringIO
 import json
@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from threading import Event
 import unittest
 from unittest.mock import patch
 from urllib.error import HTTPError
@@ -87,13 +88,17 @@ class TransportTests(unittest.TestCase):
                                    encoding="utf-8")
             target = root / "page.xml"
             target.write_bytes(b"previous export")
-            with patch.object(export_xml, "make_opener") as make_opener, redirect_stdout(StringIO()):
+            stdout, stderr = StringIO(), StringIO()
+            with patch.object(export_xml, "make_opener") as make_opener, redirect_stdout(stdout), redirect_stderr(stderr):
                 opener = make_opener.return_value
                 opener.open.return_value = response
                 code = export_xml.main(["--config", str(config), "--credentials-file", str(credentials),
                                         "--base-url", "https://bpm.example/workflow", "--target-num", number,
                                         "--output", str(target)])
             self.assertEqual(code, 0)
+            self.assertEqual(json.loads(stdout.getvalue())["status"], "ok")
+            events = [json.loads(line) for line in stderr.getvalue().splitlines()]
+            self.assertIn(("response_read", "end"), [(e["phase"], e["status"]) for e in events])
             request = opener.open.call_args.args[0]
             self.assertEqual(request.full_url, "https://bpm.example/workflow/WF_RunRulePort")
             params = ET.fromstring(request.data).find(".//params")
@@ -102,21 +107,77 @@ class TransportTests(unittest.TestCase):
             self.assertIn(fields["pagebody"], target.with_suffix(".html").read_text(encoding="utf-8"))
             self.assertEqual((root / ".bpm-export" / target.name).read_bytes(), b"previous export")
 
+    def test_export_deadline_reports_blocked_phase_and_keeps_existing_file(self):
+        release = Event()
+        with tempfile.TemporaryDirectory(prefix="bpm-export-") as tmp:
+            root = Path(tmp)
+            config = root / "config.json"
+            config.write_text("{}", encoding="utf-8")
+            target = root / "page.xml"
+            target.write_bytes(b"previous export")
+            stdout, stderr = StringIO(), StringIO()
+
+            def blocked_request(*args, **kwargs):
+                release.wait(5)
+                raise TimeoutError
+
+            try:
+                with patch.object(export_xml, "make_opener") as make_opener, redirect_stdout(stdout), redirect_stderr(stderr):
+                    make_opener.return_value.open.side_effect = blocked_request
+                    code = export_xml.main(["--config", str(config), "--transport", "http",
+                                            "--base-url", "http://bpm.example", "--target-num", "P_Demo_Page",
+                                            "--timeout", "0.25", "--output", str(target)])
+                make_opener.return_value.open.assert_called_once()
+            finally:
+                release.set()
+
+            self.assertEqual(code, 1)
+            self.assertEqual(stdout.getvalue(), "")
+            entries = [json.loads(line) for line in stderr.getvalue().splitlines()]
+            error = next(entry for entry in entries if entry.get("status") == "error")
+            self.assertIn("0.25 秒总时限", error["message"])
+            self.assertIn("response_headers", error["message"])
+            self.assertEqual(error["saved_files"], [])
+            self.assertEqual(target.read_bytes(), b"previous export")
+            self.assertFalse((root / ".bpm-export").exists())
+
     def test_import_write_does_not_retry_a_redirect(self):
         args = Namespace(
             transport="http", rule=None, base_url="https://bpm.example", timeout=None,
             max_mb=None, ca_file=None, insecure=False, verify_tls=False, cookie_file=None,
         )
-        with patch.dict(os.environ, {}, clear=True), patch.object(import_xml.protocol, "make_opener") as make_opener:
+        with patch.dict(os.environ, {}, clear=True), patch('sys.stdin') as stdin, patch('sys.stdout') as stdout, redirect_stderr(StringIO()), patch.object(import_xml.protocol, "make_opener") as make_opener:
             client = import_xml.Client(args, {}, None)
             error = HTTPError(client.url, 302, "Found", Message(), BytesIO())
             error.headers["Location"] = "https://other.example"
-            client.opener.open.side_effect = error
-            with self.assertRaisesRegex(import_xml.SyncError, "HTTP 302"):
-                client.request({"action": "apply"})
-            client.opener.open.assert_called_once()
-            request = client.opener.open.call_args.args[0]
+            opener = make_opener.return_value
+            opener.open.side_effect = error
+            spec = dict(action="apply", timeout=1, limit=1000, url=client.url,
+                        tls=client.tls_options, headers=client.headers)
+            stdin.buffer = BytesIO(json.dumps(spec).encode("utf-8") + b"\naction=apply")
+            stdout.buffer = BytesIO()
+            import_xml.request_worker()
+            self.assertIn("HTTP 302", json.loads(stdout.buffer.getvalue())["error"])
+            opener.open.assert_called_once()
+            request = opener.open.call_args.args[0]
             self.assertEqual((request.full_url, request.method), (client.url, "POST"))
+
+    def test_import_hard_deadline_ends_network_worker_and_resets_for_next_object(self):
+        args = Namespace(
+            transport="http", rule=None, base_url="https://bpm.example", timeout=0.25,
+            max_mb=None, ca_file=None, insecure=False, verify_tls=False, cookie_file=None,
+        )
+        with tempfile.TemporaryDirectory(prefix="bpm-import-worker-") as tmp:
+            worker = Path(tmp) / "worker.py"
+            worker.write_text("import time\ntime.sleep(20)\n", encoding="utf-8")
+            with patch.object(import_xml, "__file__", str(worker)), redirect_stderr(StringIO()):
+                client = import_xml.Client(args, {}, None)
+                with self.assertRaisesRegex(import_xml.SyncError, "0.25 秒网络总时限"):
+                    client.request({"action": "apply"})
+                with self.assertRaises(import_xml.RequestNotSent):
+                    client.request({"action": "read"})
+                client.start_object()
+                self.assertEqual(client.remaining, 0.25)
 
 
 class PackageTests(unittest.TestCase):

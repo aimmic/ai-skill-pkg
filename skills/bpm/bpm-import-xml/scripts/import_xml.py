@@ -3,16 +3,21 @@
 
 import argparse
 import base64
+from contextlib import contextmanager
 from datetime import datetime, timezone
 import difflib
 import hashlib
 from http.client import HTTPException
 import json
 from pathlib import Path
+import queue
 import re
 import ssl
+import subprocess
 import sys
 import tempfile
+import threading
+import time
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urlsplit
 import uuid
@@ -29,9 +34,14 @@ import bpm_transport as protocol
 
 
 PLAN_VERSION = 1
+REQUEST_WORKER = '--internal-request-worker'
 
 
 class SyncError(Exception):
+    pass
+
+
+class RequestNotSent(SyncError):
     pass
 
 
@@ -257,6 +267,170 @@ def plan_context(client):
     return {'transport': client.transport, 'endpoint': client.url, 'rule': client.rule}
 
 
+@contextmanager
+def timed(action, phase):
+    started = time.perf_counter()
+
+    def report(status, **details):
+        event = dict(event='timing', action=action, phase=phase, status=status, **details)
+        print(json.dumps(event, ensure_ascii=True), file=sys.stderr, flush=True)
+
+    report('start')
+    try:
+        yield
+    finally:
+        report('end', seconds=round(time.perf_counter() - started, 3))
+
+
+def fetch_response(opener, request, timeout, limit, action):
+    with timed(action, 'response_headers'):
+        try:
+            response = opener.open(request, timeout=timeout)
+        except HTTPError as error:
+            if error.code not in (400, 401, 403, 404, 405, 409, 422, 500, 503):
+                error.close()
+                raise SyncError('接口返回 HTTP ' + str(error.code) + '；不跟随跳转。') from None
+            response = error
+    with response, timed(action, 'response_read'):
+        return response.code, protocol.read_xml_response(response, limit)
+
+
+def request_worker_once(spec, body):
+    action = spec['action']
+    try:
+        tls_options = spec['tls']
+        if tls_options['config_path']:
+            tls_options['config_path'] = Path(tls_options['config_path'])
+        with timed(action, 'prepare_connection'):
+            try:
+                tls = protocol.build_tls_context(**tls_options)
+            except protocol.TransportError as error:
+                raise RequestNotSent(str(error)) from None
+            opener = protocol.make_opener(tls)
+            request = protocol.post_request(spec['url'], body, spec['headers'])
+        status, data = fetch_response(opener, request, spec['timeout'], spec['limit'], action)
+        return {'http_status': status}, data
+    except (SyncError, protocol.TransportError) as error:
+        result = {'error': str(error)}
+        if isinstance(error, RequestNotSent):
+            result['not_sent'] = True
+        return result, b''
+    except (URLError, OSError, HTTPException) as error:
+        reason = error.reason if isinstance(error, URLError) else error
+        message = ('连接或读取响应超时。' if isinstance(reason, TimeoutError)
+                   else '网络或 TLS 请求失败。')
+        return {'error': message}, b''
+    except Exception:
+        return {'error': '导入网络请求处理失败。'}, b''
+
+
+def read_exact(stream, size):
+    chunks = []
+    remaining = size
+    while remaining:
+        chunk = stream.read(remaining)
+        if not chunk:
+            raise EOFError
+        chunks.append(chunk)
+        remaining -= len(chunk)
+    return b''.join(chunks)
+
+
+def request_worker():
+    # Request headers and payload travel through stdin, never through process arguments.
+    input_stream = sys.stdin.buffer
+    output_stream = sys.stdout.buffer
+    while True:
+        line = input_stream.readline()
+        if not line:
+            return
+        try:
+            spec = json.loads(line)
+            if 'body_length' in spec:
+                body = read_exact(input_stream, int(spec['body_length']))
+            else:
+                body = input_stream.read()
+            result, data = request_worker_once(spec, body)
+            result['data_length'] = len(data)
+            output_stream.write(json.dumps(result, ensure_ascii=True).encode('ascii') + b'\n')
+            output_stream.write(data)
+            output_stream.flush()
+        except (EOFError, ValueError, TypeError, KeyError):
+            return
+
+
+class RequestWorker:
+    """Keep one isolated network worker for all requests in one import command."""
+
+    def __init__(self):
+        try:
+            self.process = subprocess.Popen(
+                [sys.executable, '-B', str(Path(__file__).resolve()), REQUEST_WORKER],
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0),
+            )
+        except OSError:
+            raise SyncError('导入网络请求进程无法运行。') from None
+
+    def close(self):
+        process = getattr(self, 'process', None)
+        if process is None:
+            return
+        self.process = None
+        for stream in (process.stdin, process.stdout):
+            if stream:
+                stream.close()
+        if process.poll() is None:
+            process.terminate()
+            try:
+                process.wait(timeout=1)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
+
+    def __del__(self):
+        self.close()
+
+    def request(self, spec, body):
+        process = self.process
+        if process is None or process.poll() is not None:
+            raise SyncError('导入网络请求进程异常结束。')
+        payload = json.dumps({**spec, 'body_length': len(body)}, ensure_ascii=True).encode('ascii') + b'\n'
+        try:
+            process.stdin.write(payload + body)
+            process.stdin.flush()
+        except OSError:
+            self.close()
+            raise SyncError('导入网络请求进程异常结束。') from None
+
+        result_queue = queue.Queue(maxsize=1)
+
+        def read_result():
+            try:
+                metadata = process.stdout.readline()
+                if not metadata:
+                    raise EOFError
+                result = json.loads(metadata)
+                data = read_exact(process.stdout, int(result.pop('data_length', 0)))
+                result_queue.put((result, data))
+            except (EOFError, OSError, ValueError, TypeError, KeyError) as error:
+                result_queue.put(error)
+
+        reader = threading.Thread(target=read_result, name='bpm-import-worker-reader', daemon=True)
+        reader.start()
+        try:
+            result = result_queue.get(timeout=spec['timeout'])
+        except queue.Empty:
+            self.close()
+            raise SyncError('本对象达到 ' + str(spec.get('timeout_limit', spec['timeout']))
+                            + ' 秒网络总时限（' + spec['action'] + '）。'
+                            '请查看最后一条子进程阶段日志。') from None
+        if isinstance(result, BaseException):
+            self.close()
+            raise SyncError('导入网络请求进程未返回有效结果。') from None
+        return result
+
+
 class Client:
     def __init__(self, args, config, config_path):
         self.transport = args.transport or config.get('transport', 'webservice')
@@ -271,8 +445,10 @@ class Client:
         if limit > 1024:
             raise SyncError('max_mb 不能超过 1024。')
         self.limit = int(limit * 1024 * 1024)
-        self.tls = protocol.build_tls_context(args.ca_file, config, config_path, args.insecure, args.verify_tls)
-        self.opener = protocol.make_opener(self.tls)
+        tls_config = {key: config[key] for key in ('ca_file', 'verify_ssl') if key in config}
+        self.tls_options = dict(ca_file=args.ca_file, config=tls_config,
+                                config_path=str(config_path) if config_path else None,
+                                insecure=args.insecure, verify_tls=args.verify_tls)
         self.credentials = None
         if self.transport == 'webservice':
             self.credentials = protocol.load_credentials(args.credentials_file, config, config_path,
@@ -281,28 +457,49 @@ class Client:
         else:
             self.headers = protocol.build_headers(config, args.cookie_file, config_path, env_prefix='BPM_IMPORT')
         self.warnings = []
+        self.worker = None
+        self.start_object()
+
+    def start_object(self):
+        self.remaining = self.timeout
+
+    def close(self):
+        if self.worker is not None:
+            self.worker.close()
+            self.worker = None
 
     def request(self, params):
-        if urlsplit(self.url).scheme == 'https' and self.tls.verify_mode == ssl.CERT_NONE:
+        action = params['action']
+        if self.remaining <= 0:
+            raise RequestNotSent(f'本对象已用完 {self.timeout:g} 秒网络总时限，尚未发出本次请求。')
+        tls_options = self.tls_options
+        tls_config = tls_options['config']
+        verify = (tls_options['verify_tls'] or tls_options['ca_file'] or tls_config.get('ca_file')
+                  or tls_config.get('verify_ssl'))
+        if urlsplit(self.url).scheme == 'https' and (tls_options['insecure'] or not verify):
             warning = '本次已跳过 HTTPS 证书和域名校验。'
             if warning not in self.warnings:
                 self.warnings.append(warning)
         body = (protocol.soap_request(self.rule, params, self.credentials) if self.credentials is not None
                 else urlencode(params).encode('utf-8'))
         if len(body) > self.limit:
-            raise SyncError('请求超过 max_mb 大小限制。')
-        request = protocol.post_request(self.url, body, self.headers)
-        try:
+            raise RequestNotSent('请求超过 max_mb 大小限制。')
+        spec = dict(action=action, url=self.url, headers=self.headers,
+                    timeout=self.remaining, timeout_limit=self.timeout, limit=self.limit, tls=tls_options)
+        with timed(action, 'network_request'):
+            started = time.perf_counter()
             try:
-                response = self.opener.open(request, timeout=self.timeout)
-            except HTTPError as error:
-                if error.code not in (400, 401, 403, 404, 405, 409, 422, 500, 503):
-                    error.close()
-                    raise SyncError('接口返回 HTTP ' + str(error.code) + '；不跟随跳转。') from None
-                response = error
-            with response:
-                status = response.code
-                data = protocol.read_xml_response(response, self.limit)
+                if self.worker is None:
+                    self.worker = RequestWorker()
+                result, data = self.worker.request(spec, body)
+            finally:
+                self.remaining -= time.perf_counter() - started
+        if 'error' in result:
+            if result.get('not_sent'):
+                raise RequestNotSent(result['error'])
+            raise SyncError(result['error'])
+        status = result['http_status']
+        with timed(action, 'validate_response'):
             if self.credentials is not None:
                 data = protocol.soap_result(data)
             if len(data) > self.limit:
@@ -314,15 +511,13 @@ class Client:
                 raise SyncError('接口返回 HTTP ' + str(status) + '。')
             record = record_from_root(root)
             response_status = root.get('status')
-            if params['action'] == 'init' and response_status != 'init':
+            if action == 'init' and response_status != 'init':
                 raise SyncError('服务端未返回初始化快照，请检查导入规则版本。')
-            if params['action'] == 'apply' and (
+            if action == 'apply' and (
                     response_status not in ('applied', 'unchanged') or
                     root.get('request_id') != params['request_id']):
                 raise SyncError('无法确认提交响应的状态或请求 ID，请先预览核对。')
             return data, record, response_status
-        except (URLError, OSError, HTTPException):
-            raise SyncError('网络或 TLS 请求失败；写入请求不会自动重试。') from None
 
 
 def resolve_project(args, config, config_path):
@@ -474,6 +669,7 @@ def sync_batch(args, config, config_path, project):
     client = Client(args, config, config_path)
     results = []
     for target in targets:
+        client.start_object()
         item_args = argparse.Namespace(**dict(vars(args), target_num=target['target_num']))
         report = sync_one(item_args, config, config_path, project, client=client)
         results.append(dict(target, **report))
@@ -497,7 +693,7 @@ def main(argv=None):
                  'webservice-url', 'credentials-file', 'cookie-file', 'backup-dir'):
         parser.add_argument('--' + name)
     parser.add_argument('--transport', choices=('webservice', 'http'))
-    parser.add_argument('--timeout', type=float)
+    parser.add_argument('--timeout', type=float, help='每个对象的网络总时限（秒），默认 60')
     parser.add_argument('--max-mb', type=float)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--dry-run', action='store_true')
@@ -698,6 +894,9 @@ def sync_one(args, config, config_path, project, client=None):
                 remote_status = 'unknown'
                 try:
                     verified_data, verified_record, apply_status = client.request(payload)
+                except RequestNotSent:
+                    remote_status = 'not_attempted'
+                    raise
                 except RuleError as error:
                     if error.code in RuleError.REJECTED:
                         remote_status = 'rejected'
@@ -745,4 +944,6 @@ def sync_one(args, config, config_path, project, client=None):
 
 
 if __name__ == '__main__':
+    if sys.argv[1:] == [REQUEST_WORKER]:
+        sys.exit(request_worker())
     sys.exit(main())
